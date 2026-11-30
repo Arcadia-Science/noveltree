@@ -254,9 +254,9 @@ Alternatively, you can use the test dataset provided by Arcadia Science [here](h
 
 | Parameter | Default | Description |
 |-----------|---------|-------------|
-| `aligner` | `"adaptive"` | Alignment method. Options: `adaptive` (MAFFT → WITCH → FAMSA by family size), `witch`, `mafft`, `famsa` |
-| `align_tier1_max` | `200` | Max sequences for tier-1 MAFFT alignment; families above this use WITCH |
-| `align_tier2_max` | `1000` | Max sequences for tier-2 WITCH alignment; families above this use FAMSA |
+| `aligner` | `"nt-magus-emma"` | Alignment method. Options: `nt-magus-emma`, `adaptive` (MAFFT → NT-MAGUS-EMMA → FAMSA by family size), `witch`, `mafft`, `famsa` |
+| `align_tier1_max` | `200` | Max sequences for tier-1 MAFFT alignment; families above this enter the next adaptive tier |
+| `align_tier2_max` | `50000` | Max sequences for tier-2 NT-MAGUS-EMMA alignment; families above this use FAMSA |
 | `mafft_mode` | `"einsi"` | MAFFT algorithm for tier-1. Options: `einsi` (E-INS-i, conserved motifs) or `linsi` (L-INS-i, globally alignable) |
 | `msa_trimmer` | `"clipkit"` | Trimming method. Options: `clipkit`, `cialign`, `none` |
 | `min_ungapped_length` | `50` | Minimum ungapped length of cleaned/trimmed alignments |
@@ -357,7 +357,7 @@ When applying NovelTree to the dataset used in [the associated pub](https://doi.
 
 
 
-8. `ALIGN_SEQS`: Infer multiple sequence alignments for each focal gene family using the adaptive three-tier strategy ([`MAFFT`](https://mafft.cbrc.jp/alignment/software/) for ≤200 seqs, [`WITCH`](https://github.com/c5shen/WITCH) for ≤1000, [`FAMSA`](https://github.com/refresh-bio/FAMSA) for larger), or a single aligner if specified
+8. Align each family using NT-MAGUS-EMMA by default. Both family tracks support the same adaptive and single-aligner options.
 9. `TRIM_SEQS` _(optional)_: Trim uninformative/memory-consuming/gappy segments of alignments with either [`CIAlign`](https://github.com/KatyBrown/CIAlign) or [`ClipKit`](https://jlsteenwyk.com/ClipKIT/)
 10. `INFER_TREES`: Infer gene family trees using either [`IQ-TREE`](http://www.iqtree.org/) (default) or [`FastTree2`](http://www.microbesonline.org/fasttree/)
 11. `BUILD_REFERENCE_CHRONOGRAM`: When no explicit outgroup is provided, load a user-supplied rooted chronogram or build one from TimeTree.org. Zoogle mode reuses this exact tree for calibration.
@@ -429,6 +429,12 @@ process {
 - Parameters specified in [`conf/modules.config`](../conf/modules.config). See MAFFT documentation for detailed description of options.
 - `--localpair --maxiterate 1000 --anysymbol`: Runs MAFFT L-INS-i. Iterative refinement method incorporating local pairwise alignment information. Highly accurate, but slower.
 - [MAFFT documentation](https://mafft.cbrc.jp/alignment/software/)
+
+##### NT-MAGUS-EMMA
+
+NovelTree selects up to 1,000 proteins within 25% of the median length for the backbone. FAMSA and FastTree supply a guide tree for MAGUS, which uses two merge samples. EMMA reuses that tree to add remaining proteins. MMseqs2 shortlists profiles for each query, with full scoring when no profile matches. MAFFT additions run in parallel within the task CPU allocation. NovelTree removes query-only insertion columns before trimming. With no queries the backbone is the alignment. If too few sequences qualify for the backbone, the workflow aligns the family together. Families of up to three proteins use MAFFT L-INS-i.
+
+If primary alignment fails in default or adaptive mode, NovelTree sends the original proteins and species map to FAMSA. Use a fresh `--outdir` when changing alignment strategies because downstream trees may already exist.
 
 ##### [`WITCH`](../modules/nf-core-modified/witch.nf):
 

@@ -6,6 +6,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## Unreleased
 
 ### Added
+- NT-MAGUS-EMMA is the default aligner for both family tracks. Adaptive mode uses it for families of 201–50,000 proteins.
 - NCBI assembly inputs can supply annotated CDS translations when distributed proteins are unavailable. Shared protein accessions retain separate IDs for annotated loci.
 - Opt-in `arcadia_large` profile containing the OrthoFinder, SpeciesRax, bundle, ClipKIT, and large-family FastTree allocations validated on a 218-species plant dataset. Ordinary process resources remain aligned with the v2.0.0 release.
 - Canonical per-proteome and per-family protein-to-species mapping artifacts, with collision and leaf-set validation.

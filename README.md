@@ -67,7 +67,7 @@ NovelTree supports three workflow modes to accommodate different use cases and c
 | Feature                      |   Full   | Simplified | Zoogle   |
 | ---------------------------- | :------: | :--------: | :------: |
 | BUSCO quality assessment     |    ✓     |     ✗      |    ✗     |
-| Default aligner              | Adaptive |  Adaptive  | Adaptive |
+| Default aligner              | NT-MAGUS-EMMA | NT-MAGUS-EMMA | NT-MAGUS-EMMA |
 | Per-family GeneRax           |    ✓     |     ✗      |    ✗     |
 | Per-species GeneRax          |    ✓     |     ✓      |    ✓     |
 | GeneRax strategy             |   SPR    |    EVAL    |   EVAL   |
@@ -76,7 +76,7 @@ NovelTree supports three workflow modes to accommodate different use cases and c
 | Time-calibrated species tree |    ✗     |     ✗      |    ✓     |
 | Phylo-dist analysis          |    ✗     |     ✗      |    ✓     |
 
-_Adaptive mode routes families through MAFFT (≤200 seqs), WITCH (≤1000), and FAMSA (>1000)._
+_Adaptive mode routes families through MAFFT (≤200 seqs), NT-MAGUS-EMMA (201–50,000), and FAMSA (>50,000)._
 
 **Which mode should I use?** Use **simplified** mode (the default) for most analyses. Use **full** for smaller datasets (≤30 species) where you want additional analyses (BUSCO, per-family GeneRax). Use **zoogle** when you need physicochemical distance analysis for organism prioritization.
 
@@ -204,7 +204,7 @@ The `bin/zoogle/` directory contains code vendored from the [2024-organismal-sel
 ## How it works
 
 1. **Orthology inference** — OrthoFinder normalizes sequence similarity scores and clusters proteins into gene families via MCL. An optional test step selects the best MCL inflation parameter using InterPro domain coherence (COGEQC).
-2. **Alignment & trimming** — Adaptive three-tier alignment (MAFFT → WITCH → FAMSA by family size), trimmed with ClipKIT.
+2. **Alignment & trimming** — NT-MAGUS-EMMA alignment with FAMSA fallback, trimmed with ClipKIT.
 3. **Tree inference** — Gene family trees via IQ-TREE (FastTree fallback). Species tree via SpeciesRax (and optionally Asteroid).
 4. **Reconciliation** — GeneRax reconciles gene/species trees, estimating duplication and loss rates. Ortholog/paralog relationships and HOGs are parsed from reconciliation output.
 5. **Phylogenetic profiles** — Species × gene-family matrices of duplication, loss, and speciation events per species-tree node per gene family.
@@ -313,14 +313,15 @@ flowchart TD
 
     MODE -->|adaptive| BRANCH{"Family size?"}
     BRANCH -->|"≤200 seqs"| MAFFT["MAFFT<br/>(E-INS-i / L-INS-i)"]
-    BRANCH -->|"201–1000"| WITCH["WITCH"]
-    BRANCH -->|">1000"| FAMSA["FAMSA"]
+    MODE -->|default| NT["NT-MAGUS-EMMA"]
+    BRANCH -->|"201–50,000"| NT
+    BRANCH -->|">50,000"| FAMSA["FAMSA"]
     MAFFT -.->|failure| FAMSA_FB["FAMSA<br/>(fallback)"]
-    WITCH -.->|failure| FAMSA_FB
+    NT -.->|failure| FAMSA_FB
     MODE -->|single| SINGLE["Selected Aligner"]
 
     MAFFT --> MSA["All MSAs"]
-    WITCH --> MSA
+    NT --> MSA
     FAMSA --> MSA
     FAMSA_FB --> MSA
     SINGLE --> MSA

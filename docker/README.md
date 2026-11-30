@@ -56,3 +56,7 @@ Several Dockerfiles build tools directly from third-party GitHub repositories (e
 2. **Pre-built images on DockerHub** — published module images live on [Arcadia Science's DockerHub account](https://hub.docker.com/u/arcadiascience) and are pulled automatically by the pipeline. These do not depend on the upstream repositories remaining online.
 
 If an upstream repository is ever renamed, deleted, or made unavailable, **the published DockerHub image remains the fallback** — the pipeline continues to run without any change. Rebuilding that image from scratch would then require vendoring the tool's source (e.g. from a fork or an archived copy) and repointing the Dockerfile at it. We do not currently maintain Arcadia forks/mirrors of these upstream repositories.
+
+### NT-MAGUS-EMMA
+
+Build the Linux AMD64 workflow image from the NovelTree checkout with `docker build --platform linux/amd64 -t arcadiascience/nt_magus_emma:1.0.0 docker/nt_magus_emma`. The build context includes the EMMA patches and protein alignment driver.

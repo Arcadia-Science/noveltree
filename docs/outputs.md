@@ -45,7 +45,7 @@ unchanged. Normal Nextflow task caching and the stable published outputs support
 
 **6.** `alignments/`: Multiple sequence alignments organized by processing stage.
 
-- `original/`: Raw alignments from the selected aligner (WITCH, MAFFT, or FAMSA). When using WITCH, this contains the pre-masking alignments.
+- `original/`: Raw alignments from the selected aligner (NT-MAGUS-EMMA, WITCH, MAFFT, or FAMSA). NT-MAGUS-EMMA writes `*_emma.fa` and a per-family `*_emma.json` alignment report. When using WITCH, this contains the pre-masking alignments.
 - `trimmed/`: Cleaned/trimmed alignments. Contains WITCH's internally cleaned alignments (`*_witch_cleaned.fa`), and/or ClipKIT or CIAlign trimmed alignments if an external trimmer is used.
 - `species_protein_maps/`: Protein-to-species mapping files (`*_map.link`) used by downstream reconciliation tools.
 
