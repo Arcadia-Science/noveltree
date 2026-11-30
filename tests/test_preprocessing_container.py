@@ -32,3 +32,40 @@ def test_gff_preprocessing_keeps_identical_distinct_genes(tmp_path):
     qc = json.loads((results / "preprocessing" / "isofiltered" / "Annotated-species_isoform_qc.json").read_text())
     assert qc["retained"] == 2
     assert qc["removed_isoforms"] == 1
+
+
+def test_changed_annotation_stops_before_reusing_orthofinder(tmp_path):
+    import hashlib
+
+    def published_files(directory):
+        return {p.relative_to(directory): hashlib.sha256(p.read_bytes()).hexdigest()
+                for p in directory.rglob('*') if p.is_file()}
+
+    seq = "MDEAFGHIHKLMNPQRSTVWY"
+    proteins = tmp_path / "input.faa"
+    proteins.write_text(f">p1\n{seq}\n>p2\n{seq}A\n")
+    annotation = tmp_path / "input.gff3"
+    annotation.write_text("chr\t.\tCDS\t1\t63\t.\t+\t0\tprotein_id=p1;Dbxref=GeneID:1\n"
+                          "chr\t.\tCDS\t64\t129\t.\t+\t0\tprotein_id=p2;Dbxref=GeneID:1\n")
+    sheet = tmp_path / "inputs.csv"
+    with sheet.open("w") as handle:
+        writer = csv.writer(handle)
+        writer.writerow(["species", "input_data", "input_type", "filter_isoforms", "annotation_gff3"])
+        for species in ["A", "B", "C", "D"]:
+            writer.writerow([species, str(proteins), "proteins", "yes", str(annotation)])
+    args = ["--input", str(sheet)]
+    results = tmp_path / "results"
+    invoke(tmp_path, "input_reuse.nf", results, args)
+    assert list((results / "orthofinder/prep").rglob("SequenceIDs.txt"))
+    before = published_files(results)
+    invoke(tmp_path, "input_reuse.nf", results, args)
+    assert published_files(results) == before
+    annotation.write_text(annotation.read_text().replace("p2;Dbxref=GeneID:1", "p2;Dbxref=GeneID:2"))
+    msg = invoke(tmp_path, "input_reuse.nf", results, ["-resume", *args], expect_success=False)
+    assert "Use a new --outdir" in msg
+    assert published_files(results) == before
+    fresh = tmp_path / "revised"
+    invoke(tmp_path, "input_reuse.nf", fresh, ["-resume", *args])
+    for directory, expected in ((results, 4), (fresh, 8)):
+        ids = next((directory / "orthofinder/prep").rglob("SequenceIDs.txt"))
+        assert len(ids.read_text().splitlines()) == expected

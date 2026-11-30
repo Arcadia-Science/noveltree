@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A dedicated reconciliation-ready tree layer that preserves original inferred trees while resolving multifurcations and bounding invalid branch lengths for SpeciesRax/GeneRax.
 
 ### Changed
+- Reusing an output directory checks the dataset and the published proteomes before downstream tasks start. Changed inputs require a new output directory.
 - Samplesheets require one row per normalized species name to keep proteomes and annotation records associated with a single input.
 - SpeciesRax family-size constraints are applied to OrthoFinder's native gene-count table before alignment and tree inference; excluded multicopy families continue through ordinary gene-family analysis.
 - Large-production resource scaling is isolated in `arcadia_large`; ordinary ClipKIT, FastTree, bundle, and OrthoFinder allocations follow the v2.0.0 resource policy.

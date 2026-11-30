@@ -6,6 +6,8 @@ include { DOWNLOAD_INPUT } from '../../modules/local/download_input'
 include { DOWNLOAD_NCBI; TRANSLATE_NCBI_CDS } from '../../modules/local/download_ncbi'
 include { RENAME_FASTAS  } from '../../modules/local/rename_fastas'
 
+include { preparedFiles } from './input_snapshot'
+
 if (params.preprocess) {
     include { PREPROCESS_PROTEOMES } from './preprocess_proteomes'
 }
@@ -17,18 +19,22 @@ workflow PREPARE_INPUTS {
 
     main:
     // Download any remote inputs (URLs, NCBI accessions, UniProt IDs), then merge with local files
-    remote_prots.branch {
+    def results = file(params.outdir)
+    local_prots.mix(remote_prots).branch {
+        prepared: preparedFiles(results, it[0].id).every { p -> java.nio.file.Files.isRegularFile(p) }
         ncbi: it[0].source_type == 'ncbi_refseq'
-        other: true
-    }.set { remote_routes }
-    DOWNLOAD_INPUT(remote_routes.other)
-    DOWNLOAD_NCBI(remote_routes.ncbi.map { meta, source ->
+        remote: it[0].needs_download
+        local: true
+    }.set { routes }
+    ch_prepared = routes.prepared.map { meta, source -> tuple(meta, *preparedFiles(results, meta.id)) }
+    DOWNLOAD_INPUT(routes.remote)
+    DOWNLOAD_NCBI(routes.ncbi.map { meta, source ->
         tuple(meta, source, meta.annotation_gff3 ? file(meta.annotation_gff3, checkIfExists: true) : [])
     })
     TRANSLATE_NCBI_CDS(DOWNLOAD_NCBI.out.missing_proteins.map { meta, source, pkg ->
         tuple(meta, source, pkg, meta.annotation_gff3 ? file(meta.annotation_gff3, checkIfExists: true) : [])
     })
-    ch_complete_prots = local_prots.mix(DOWNLOAD_INPUT.out.downloaded, DOWNLOAD_NCBI.out.downloaded, TRANSLATE_NCBI_CDS.out.downloaded)
+    ch_complete_prots = routes.local.mix(DOWNLOAD_INPUT.out.downloaded, DOWNLOAD_NCBI.out.downloaded, TRANSLATE_NCBI_CDS.out.downloaded)
 
     // Optional proteome preprocessing (TransDecoder, isoform filtering, quality cleanup)
     if (params.preprocess) {
@@ -48,7 +54,7 @@ workflow PREPARE_INPUTS {
     RENAME_FASTAS(ch_to_rename)
 
     emit:
-    renamed_prots = RENAME_FASTAS.out.renamed
-    protein_maps = RENAME_FASTAS.out.protein_map
-    normalization_qc = RENAME_FASTAS.out.normalization_qc
+    renamed_prots = RENAME_FASTAS.out.renamed.mix(ch_prepared.map { meta, fa, ids, qc -> tuple(meta, fa) })
+    protein_maps = RENAME_FASTAS.out.protein_map.mix(ch_prepared.map { meta, fa, ids, qc -> tuple(meta, ids) })
+    normalization_qc = RENAME_FASTAS.out.normalization_qc.mix(ch_prepared.map { meta, fa, ids, qc -> tuple(meta, qc) })
 }

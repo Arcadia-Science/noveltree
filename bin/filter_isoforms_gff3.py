@@ -8,22 +8,13 @@ Unmapped, duplicate and ambiguously assigned FASTA IDs are fatal and audited.
 import argparse
 from collections import defaultdict
 import csv
-import hashlib
 import json
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 import sys
 from urllib.parse import quote, unquote
 
-from normalize_proteome_fasta import open_text
-
-
-def checksum(path):
-    digest = hashlib.sha256()
-    with path.open('rb') as handle:
-        for chunk in iter(lambda: handle.read(1024 * 1024), b''):
-            digest.update(chunk)
-    return digest.hexdigest()
+from normalize_proteome_fasta import checksum, open_text
 
 
 def fasta_records(path):

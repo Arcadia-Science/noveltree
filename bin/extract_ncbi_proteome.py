@@ -6,7 +6,8 @@ from pathlib import Path
 import re
 import shutil
 
-from filter_isoforms_gff3 import checksum, expand_distributed
+from filter_isoforms_gff3 import expand_distributed
+from normalize_proteome_fasta import checksum
 
 
 def extract(directory, accession, protein_output, annotation_output, metadata_output, annotation_override=None):

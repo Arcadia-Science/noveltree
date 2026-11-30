@@ -2,14 +2,15 @@ process SAMPLESHEET_CHECK {
     tag "$complete_samplesheet"
     errorStrategy 'terminate'
     maxRetries 0
+    cache 'deep'
 
     container 'arcadiascience/python_3.9'
 
     input:
-    path complete_samplesheet // Samplesheet formatted as described in the README
+    path complete_samplesheet, stageAs: 'source.csv' // Samplesheet formatted as described in the README
 
     output:
-    path '*.csv'        , emit: csv
+    path 'complete_samplesheet.valid.csv', emit: csv
     path "versions.yml" , emit: versions
 
     when:

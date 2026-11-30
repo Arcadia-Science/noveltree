@@ -65,7 +65,13 @@ For a local genome FASTA plus GFF3, first translate the CDS yourself and supply 
 
 A protein accession can occur at several annotated loci. Both NCBI input routes give each such CDS its own ID and retain the original accession. This preserves gene-family copy counts even when several loci encode the same amino acid sequence. Those copies provide no sequence evidence for their relative branching order. With preprocessing off, alternative isoforms are also retained, so record counts can exceed gene counts. Without a matching annotation, a distributed FASTA alone cannot establish genomic copy number.
 
-Both tasks use published container images. Start a fresh output directory for a full analysis if you replace an assembly or its annotation, since later workflow stages can reuse existing results.
+Both tasks use published container images. NovelTree keeps the downloaded GFF3 in the task work directory and records its checksum in the download report.
+
+#### Reusing an output directory
+
+Use the same `--outdir` to continue an analysis of the same dataset. Before preparing proteomes, NovelTree compares the validated samplesheet, input file and annotation checksums, and preprocessing settings with the record in `pipeline_info/input_snapshots/`. Changing these inputs requires a **new output directory**, even with `-resume`. Older result directories without an input record also require a new directory when running this version.
+
+An unchanged rerun verifies checksums for the published proteomes and their ID maps and reuses them, including when you omit `-resume`. File-backed inputs, including remote files, must still be readable for checksum verification. Database accessions identify the snapshot first prepared in that directory. To fetch newer annotations for the same accession, start with a fresh output directory and without `-resume`. This check covers the inputs to proteome preparation. When changing downstream analysis parameters, follow the reuse instructions for those steps.
 
 If the input task fails, check the accession and the reason in the task error. Missing or empty files and translation failures are reported separately. An assembly needs either distributed proteins or a genome with translatable CDS annotations. GFF3-based isoform filtering also needs a matching annotation when proteins are already available.
 
