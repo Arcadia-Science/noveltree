@@ -11,7 +11,7 @@ The `input_data` column in the samplesheet accepts four formats:
 | Local path | `data/Species.fasta` | Path to a local FASTA file |
 | URL | `https://rest.uniprot.org/uniprotkb/stream?query=(proteome:UP000005640)&format=fasta` | Direct download URL (http/https/ftp/s3) |
 | UniProt proteome ID | `UP000005640` | Auto-downloaded via UniProt REST API |
-| NCBI RefSeq accession | `GCF_000001405.40` | Auto-downloaded via NCBI `datasets` CLI |
+| NCBI assembly accession | `GCF_000001405.40` | Use `input_type=proteins` for RefSeq or GenBank assemblies. NovelTree uses NCBI proteins or translates annotated CDS from the assembly. |
 
 ### Auto-set flags by source type
 
@@ -19,11 +19,11 @@ The `input_data` column in the samplesheet accepts four formats:
 |---|---|---|---|
 | UniProt reference (`UP*`) | User-set | `yes` | `no` |
 | UniProt representative (`UP*`) | User-set | `no` | `no` |
-| NCBI RefSeq (`GCF_*`) | **Auto-set to `yes`** | `no` | `no` |
+| NCBI assembly (`GCF_*` or `GCA_*`) | **Auto-set to `yes`** | `no` | `no` |
 | URL | User-set | User-set | User-set |
 | Local file | User-set | User-set | User-set |
 
-NCBI RefSeq proteomes always include isoforms, so `filter_isoforms` is automatically overridden to `yes` regardless of what is specified in the samplesheet.
+With `--preprocess`, NCBI assembly inputs use the GFF3 annotation to select the longest protein per gene. [NCBI input and container setup](../docs/usage.md#ncbi-assembly-input)
 
 ## Samplesheets
 
@@ -58,7 +58,7 @@ nextflow run . -profile test,docker --preprocess true \
 |---|---|---|---|---|---|
 | Homo sapiens | Local file | no | no | yes | Skip CD-HIT (UniProt reference) |
 | Danio rerio | Local file | no | yes | no | Isoform filter -> CD-HIT 100% (exact dedup) |
-| Nannochloropsis sp. | NCBI RefSeq accession | no | **auto: yes** | no | NCBI download -> isoform filter -> CD-HIT 100% |
+| Nannochloropsis sp. | NCBI RefSeq accession | no | **auto: yes** | no | NCBI download → GFF3 isoform selection → protein cleanup |
 | S. pombe | URL (nucleotide) | yes | **auto: yes** | no | URL download -> TransDecoder -> isoform filter -> CD-HIT 97% |
 | S. cerevisiae | UniProt proteome ID | no | yes | yes | UniProt download -> isoform filter -> skip CD-HIT |
 | N. crassa | UniProt REST URL | no | no | yes | URL download -> skip CD-HIT |

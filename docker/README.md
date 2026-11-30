@@ -1,6 +1,6 @@
 # Arcadia-Science/noveltree Docker images
 
-This folder includes the Dockerfiles used for the custom modules of the pipeline. The final versions of all containers are hosted on [Arcadia Science's DockerHub account](https://hub.docker.com/u/arcadiascience).
+This folder includes the Dockerfiles used for the custom modules of the pipeline. Published containers are hosted on [Arcadia Science's DockerHub account](https://hub.docker.com/u/arcadiascience).
 
 ## Base images
 
@@ -24,7 +24,7 @@ The Docker image names follow this convention: `<BASE_NAME>:<SEMANTIC_VERSIONING
 | Process name | Docker image | Container |
 | --- | --- | --- |
 | `SAMPLESHEET_CHECK` | [python 3.9](./python/) | `arcadiascience/python_3.9` |
-| `DOWNLOAD_INPUT`, `DOWNLOAD_NCBI_ANNOTATED`, `TRANSDECODER`, `FILTER_ISOFORMS`, `FILTER_ISOFORMS_GFF3`, `PREPROCESS_PROTEOME` | [preprocess_proteomes v1.1.0](./preprocess_proteomes/) | `arcadiascience/preprocess_proteomes:1.1.0` |
+| `DOWNLOAD_INPUT` (other sources), `TRANSDECODER`, `FILTER_ISOFORMS`, `FILTER_ISOFORMS_GFF3`, `PREPROCESS_PROTEOME` | [preprocess_proteomes v1.1.0](./preprocess_proteomes/) | `arcadiascience/preprocess_proteomes:1.1.0` |
 | `RENAME_FASTAS` | [R v4.2.2](./rbase/) | `arcadiascience/rbase_4.2.2:1.0.0` |
 | `ANNOTATE_UNIPROT` | [bioservices v1.10.0](./bioservices/) | `arcadiascience/bioservices_1.10.0:1.0.0` |
 | `ASTEROID` | [Asteroid @ commit 3aae117d](./asteroid/) | `arcadiascience/asteroid_3aae117d-disco_20e10c33:1.0.0` |
@@ -44,11 +44,21 @@ The Docker image names follow this convention: `<BASE_NAME>:<SEMANTIC_VERSIONING
 | `BUILD_REFERENCE_CHRONOGRAM` | [build_reference_chronogram v1.0.0](./build_reference_chronogram/) | `arcadiascience/build_reference_chronogram:1.0.0` |
 | `ZOOGLE_ANALYSIS`, `TIME_CALIBRATE_SPECIES_TREE`, `DATE_GENE_FAMILY_TREES` | [zoogle v1.2.0](./zoogle/) | `arcadiascience/zoogle:1.2.0` |
 
+## NCBI assembly input image
+
+`DOWNLOAD_NCBI_ANNOTATED` and the NCBI accession route in `DOWNLOAD_INPUT` use the preprocessing image with Biopython added for CDS translation. Build it from the repository root before running these inputs locally.
+
+```sh
+docker build --platform linux/amd64 -t noveltree-ncbi-input:2.0 docker/ncbi_input
+```
+
+For AWS Batch, publish this image to an accessible registry and pass its full name with `--ncbi_input_container`.
+
 ## Reproducibility and upstream availability
 
 Several Dockerfiles build tools directly from third-party GitHub repositories (e.g. Asteroid, DISCO, GeneRax, CIAlign, IQ-TREE 2, FAMSA). To keep builds reproducible, each of these is pinned to a specific upstream commit SHA or release tag rather than a moving branch. There are two independent layers of protection:
 
 1. **Pinned build inputs** — the exact commit/tag in each Dockerfile means a rebuild produces the same tool version as the published image.
-2. **Pre-built images on DockerHub** — the authoritative, ready-to-run artifacts already live on [Arcadia Science's DockerHub account](https://hub.docker.com/u/arcadiascience) and are pulled automatically by the pipeline. These do not depend on the upstream repositories remaining online.
+2. **Pre-built images on DockerHub** — published module images live on [Arcadia Science's DockerHub account](https://hub.docker.com/u/arcadiascience) and are pulled automatically by the pipeline. These do not depend on the upstream repositories remaining online.
 
 If an upstream repository is ever renamed, deleted, or made unavailable, **the published DockerHub image remains the fallback** — the pipeline continues to run without any change. Rebuilding that image from scratch would then require vendoring the tool's source (e.g. from a fork or an archived copy) and repointing the Dockerfile at it. We do not currently maintain Arcadia forks/mirrors of these upstream repositories.

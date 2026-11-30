@@ -54,7 +54,9 @@ Saccharomyces-cerevisiae,https://example.com/Scer.fasta.gz,proteins
 | `input_data` | Local file path, URL, UniProt proteome ID (`UP*`), or NCBI accession (`GCF_*`/`GCA_*`) |
 | `input_type` | `proteins` or `transcriptome` |
 
-Optional columns (`has_uniprot_ids`, `transdecoder`, `filter_isoforms`, `reference_proteome`, `include_in_mcl_test`, `busco_shallow`, `busco_broad`) can be added in any order after the required 3. All default to `no` or `NA`. See the [full samplesheet documentation](docs/usage.md#preparation) for details on all columns, data source types, and preprocessing options.
+For an NCBI assembly, enter its versioned accession and set `input_type=proteins`, as in the mouse example above. NovelTree uses the assembly’s protein FASTA if available. Otherwise it downloads the genome and GFF3 and translates the annotated coding sequences. Both routes work with preprocessing on or off. [NCBI input and container setup](docs/usage.md#ncbi-assembly-input)
+
+Optional columns (`annotation_gff3`, `has_uniprot_ids`, `transdecoder`, `filter_isoforms`, `reference_proteome`, `include_in_mcl_test`, `busco_shallow`, `busco_broad`) can be added in any order after the required 3. Leave `annotation_gff3` blank to use the NCBI annotation. See the [full samplesheet documentation](docs/usage.md#preparation) for details on all columns, data source types, and preprocessing options.
 
 ---
 

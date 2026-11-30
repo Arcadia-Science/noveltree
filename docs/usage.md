@@ -27,7 +27,7 @@ The first 3 columns are required. All remaining columns are optional — include
 |--------|----------|---------|----------------|-------------|
 | `species` | yes | — | `Genus-species` | Species name. Spaces and underscores are auto-converted to hyphens |
 | `input_data` | yes | — | See [Data Sources](#data-sources) | Protein FASTA, nucleotide FASTA, URL, NCBI accession, or UniProt proteome ID |
-| `input_type` | yes | — | `proteins` / `transcriptome` | `proteins` for amino acid input; `transcriptome` for nucleotide input |
+| `input_type` | yes | — | `proteins` / `transcriptome` | `proteins` for protein FASTAs or NCBI assembly accessions. Use `transcriptome` for nucleotide transcripts. |
 | `has_uniprot_ids` | no | `no` | `yes` / `no` | Whether FASTA headers contain UniProt accessions (needed for MCL testing and reference proteome validation) |
 | `include_in_mcl_test` | no | `no` | `yes` / `no` | Include in MCL inflation parameter testing. Requires `has_uniprot_ids=yes` |
 | `transdecoder` | no | `no` | `yes` / `no` | Run TransDecoder ORF prediction. Only valid with `input_type=transcriptome`. Auto-disabled if `input_type=proteins` |
@@ -50,14 +50,22 @@ Preferred for model organisms with curated reference proteomes. The pipeline que
 - **Recommended flags:** `input_type=proteins`, `has_uniprot_ids=yes`, `reference_proteome=yes`
 - **Finding IDs:** Search UniProt Proteomes for your organism. Look for entries marked "Reference proteome"
 
-**b) NCBI genome accession** — e.g. `GCA_030068145.1` or `GCF_000240725.1`
+#### NCBI assembly input
 
-For organisms with annotated genomes on NCBI. With `--preprocess`, the pipeline downloads proteins and GFF3 together using NCBI Datasets and filters by annotated gene identity. A supplied `annotation_gff3` takes precedence over automatic annotation download. Without `--preprocess`, only proteins are downloaded and a warning explains that isoforms are not filtered.
+Add a row like this to your samplesheet. Use a versioned RefSeq (`GCF_`) or GenBank (`GCA_`) assembly accession. Set `input_type=proteins` to request proteins for that species.
 
-- **When to use:** The organism has an annotated genome on NCBI with protein predictions
-- **Format:** `GCA_` or `GCF_` followed by digits, optionally with version (e.g. `.1`)
-- **Recommended flags:** `input_type=proteins` (isoform filtering is auto-set to `yes`)
-- **Verifying annotations:** Check the genome page on NCBI — the "Protein-coding genes" count should be > 0
+```csv
+species,input_data,input_type
+Schizosaccharomyces-pombe,GCF_000002945.2,proteins
+```
+
+NovelTree uses NCBI’s `protein.faa` if it is present and nonempty. Otherwise it downloads the nucleotide genome and GFF3 for that accession and translates the annotated coding sequences (CDS). Leave `transdecoder` and `annotation_gff3` unset for this route. Translation works with or without `--preprocess`. Enable `--preprocess` to keep the longest protein isoform per annotated gene and apply protein cleanup.
+
+For a local genome FASTA plus GFF3, first translate the CDS yourself and supply the resulting **protein FASTA**. You can provide its matching `annotation_gff3` for isoform filtering. The automatic genome download and translation route accepts an NCBI accession.
+
+Before the first Docker run, build the NCBI input image from the repository root. For AWS Batch, set `--ncbi_input_container` to a registry image your compute environment can pull. [Image build command](../docker/README.md#ncbi-assembly-input-image)
+
+If the input task fails, check the accession and the reason in the task error. Missing or empty files and translation failures are reported separately. An assembly needs either distributed proteins or a genome with translatable CDS annotations. GFF3-based isoform filtering also needs a matching annotation when proteins are already available.
 
 **c) Direct URL to protein FASTA** — full URL to `.fasta.gz`, `.fa.gz`, etc.
 
@@ -77,7 +85,7 @@ For organisms with only transcriptome data (e.g., Transcriptome Shotgun Assembly
 
 **e) Local file path** — absolute or relative path to a FASTA file
 
-For files already on disk. Set flags based on the content type (protein vs. nucleotide).
+For files already on disk, supply protein sequences or nucleotide transcripts.
 
 - **Accepted extensions:** `.fasta`, `.fa`, `.fasta.gz`, `.fa.gz` (protein); additionally `.fna`, `.fna.gz` (nucleotide, with `transdecoder=yes`)
 
@@ -87,13 +95,13 @@ For files already on disk. Set flags based on the content type (protein vs. nucl
 Does the organism have a UniProt reference proteome?
   YES → Use UniProt ID, input_type=proteins, reference_proteome=yes
   NO  ↓
-Does it have an annotated genome on NCBI (protein.faa available)?
+Does NCBI supply proteins or a genome with annotated CDS for this assembly?
   YES → Use NCBI accession, input_type=proteins
   NO  ↓
 Does it have a Transcriptome Shotgun Assembly (TSA)?
   YES → Use URL to .fsa_nt.gz, input_type=transcriptome, transdecoder=yes
   NO  ↓
-Do you have a local FASTA (protein or nucleotide)?
+Do you have a local protein FASTA or transcript FASTA?
   → Use local path, set input_type accordingly
 ```
 
@@ -151,9 +159,10 @@ selection reasons, counts and source checksums. On failure, inspect these
 diagnostics in the failing task's work directory; failed-task outputs are not
 published by Nextflow. Original selected IDs connect the ledger to
 `preprocessing/final_proteomes/<species>.protein_map.tsv` after canonicalization.
-For an NCBI assembly accession, NovelTree uses the distributed proteins when available. If the protein FASTA is empty or absent, it requests the genome and GFF3 for that assembly and translates the annotated coding sequences. It follows strand, CDS phase, and the annotated genetic code. Annotated pseudogenes and exceptional translations are excluded and listed in the metadata. Successful translations use the protein accession when available and the CDS feature ID otherwise.
+Translation follows strand, CDS phase, and the annotated genetic code. Annotated pseudogenes and exceptional translations are excluded and listed in the metadata. Successful translations use the protein accession when available and the CDS feature ID otherwise.
 
-Paired NCBI downloads retain assembly/annotation metadata under `downloads/`. With preprocessing disabled, a translated input has a separate translation report in that directory. Build the NCBI input image before running locally (`docker build --platform linux/amd64 -t noveltree-ncbi-input:2.0 docker/ncbi_input`). For AWS Batch, set `--ncbi_input_container` to the image in a registry accessible to your compute environment.
+The download report identifies the protein source and any excluded CDS. [Output filenames](outputs.md#ncbi-input-reports)
+
 Supplied annotations are staged as actual task files, including S3 objects.
 Quote CSV fields containing commas; normalized species names must be unique.
 
@@ -161,7 +170,7 @@ Quote CSV fields containing commas; normalized species names must be unique.
 |---------------------|---------------|-------------------|--------------|
 | `yes` | `no` | any | Quality cleanup only (no CD-HIT) |
 | `no` | `yes` | `yes` | TransDecoder → isoform filter → CD-HIT 97% |
-| `no` | `no` | `yes` | Isoform filter → CD-HIT 100% (exact dedup) |
+| `no` | `no` | `yes` | GFF3-based filtering keeps distinct genes with identical proteins. Header-based filtering is followed by CD-HIT at 100% identity. |
 | `no` | `no` | `no` | Quality cleanup → CD-HIT 100% (exact dedup) |
 
 Optional preprocessing removes stop codons, replaces ambiguous J/B/Z residues

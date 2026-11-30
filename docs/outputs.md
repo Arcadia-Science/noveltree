@@ -110,4 +110,8 @@ unchanged. Normal Nextflow task caching and the stable published outputs support
 - `execution_timeline_*.html`: Interactive timeline showing when each process started and completed.
 - `execution_report_*.html`: Detailed execution report with resource usage statistics.
 - `execution_trace_*.txt`: Tab-separated file with detailed metrics for each task.
-- `pipeline_dag_*.html`: Directed acyclic graph visualization of the workflow.  
+- `pipeline_dag_*.html`: Directed acyclic graph visualization of the workflow.
+
+### NCBI input reports
+
+Look in `downloads/` for `{species}_download_metadata.json` when NovelTree downloads the paired annotation for isoform filtering. A translated input on the protein-only download route writes `{species}_translation.json`. The `protein_source` field is `distributed` or `translated_cds`. For translations, `translated_proteins` gives the count and `excluded_cds` lists annotated exceptions. A distributed protein FASTA downloaded without the paired annotation has no translation report.
