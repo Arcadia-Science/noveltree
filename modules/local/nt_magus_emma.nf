@@ -11,8 +11,9 @@ process NT_MAGUS_EMMA {
     path "${fasta.baseName}_emma.json"
     script:
     """
-    TMPDIR="\$PWD" light_emma.py -i '${fasta}' -o '${fasta.baseName}_emma.fa' -t ${task.cpus} \
+    light_emma.py --workdir alignment-work -i '${fasta}' -o '${fasta.baseName}_emma.fa' -t ${task.cpus} \
         --prefilter on --insertions remove --report '${fasta.baseName}_emma.json'
+    rm -rf alignment-work
     mkdir species_protein_maps
     cp '${family_map}' 'species_protein_maps/${fasta.baseName}_map.link'
     """
