@@ -5,7 +5,7 @@ process DOWNLOAD_NCBI {
     label 'process_single'
     cache 'deep'
     container 'arcadiascience/preprocess_proteomes:1.1.0@sha256:6038cb58a7bc07286e666b94fc24a94a5361bff64c3c7485e2eb68c64151cfa2'
-    publishDir "${params.outdir}/downloads", mode: params.publish_dir_mode, pattern: "${meta.id}_*", overwrite: true
+    publishDir "${params.outdir}/downloads", mode: params.publish_dir_mode, saveAs: { name -> name.endsWith('.gff3') || name == 'fallback_data' ? null : name }, overwrite: true
 
     input:
     tuple val(meta), val(source), path(override_gff, stageAs: 'override.gff3')
@@ -37,7 +37,7 @@ process TRANSLATE_NCBI_CDS {
     tag "${meta.id}"
     label 'process_single'
     container params.ncbi_translation_container
-    publishDir "${params.outdir}/downloads", mode: params.publish_dir_mode, overwrite: true
+    publishDir "${params.outdir}/downloads", mode: params.publish_dir_mode, saveAs: { name -> name.endsWith('.gff3') ? null : name }, overwrite: true
     input:
     tuple val(meta), val(source), path(package_dir), path(override_gff, stageAs: 'override.gff3')
     output:
