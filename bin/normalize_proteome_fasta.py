@@ -4,7 +4,6 @@
 import argparse
 import csv
 import gzip
-import hashlib
 import json
 import re
 from pathlib import Path
@@ -50,14 +49,6 @@ def canonical_protein_id(species, raw_identifier):
     if not protein:
         raise ValueError(f"Empty protein identifier after removing {prefix!r}")
     return f"{species}_{protein}"
-
-
-def checksum(path):
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
 
 
 def normalize(input_path, species, output_path, mapping_path, qc_path):
@@ -146,8 +137,6 @@ def normalize(input_path, species, output_path, mapping_path, qc_path):
                 "selenocysteine_u_replaced_with_x": replacements_u,
                 "pyrrolysine_o_replaced_with_x": replacements_o,
                 "canonical_id_collisions": 0,
-                "fasta_sha256": checksum(output_path),
-                "protein_map_sha256": checksum(mapping_path),
             },
             indent=2,
             sort_keys=True,

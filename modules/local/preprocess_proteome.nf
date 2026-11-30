@@ -4,8 +4,7 @@ process PREPROCESS_PROTEOME {
 
     container 'arcadiascience/preprocess_proteomes:1.1.0'
 
-    cache 'deep'
-    publishDir "${params.outdir}/preprocessing/preprocessed_proteomes", mode: params.publish_dir_mode, overwrite: true
+    storeDir "${params.outdir}/preprocessing/preprocessed_proteomes"
 
     input:
     tuple val(meta), path(fasta)

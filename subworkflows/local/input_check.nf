@@ -4,8 +4,6 @@
 
 include { SAMPLESHEET_CHECK } from '../../modules/local/samplesheet_check'
 
-include { checkInputSnapshot } from './input_snapshot'
-
 workflow INPUT_CHECK {
     take:
     complete_samplesheet // file: /path/to/complete_samplesheet.csv
@@ -13,13 +11,9 @@ workflow INPUT_CHECK {
     main:
     SAMPLESHEET_CHECK(complete_samplesheet)
 
-    SAMPLESHEET_CHECK.out.csv
-        .flatMap { csv ->
-            def rows = csv.splitCsv(header: true, sep: ',', quote: '"')
-            def mismatch = checkInputSnapshot(csv, rows, file(params.outdir), params.preprocess, params.min_protein_length, projectDir, workflow.commitId)
-            if (mismatch) error mismatch
-            rows
-        }
+    SAMPLESHEET_CHECK.out
+        .csv
+        .splitCsv (header:true, sep:',', quote: '"')
         .map { create_prots_channel(it) }
         .branch {
             remote: it[0].needs_download == true

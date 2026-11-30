@@ -5,10 +5,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
-### Breaking change
-
-Finish in-flight analyses with the NovelTree revision that started them. This release requires a new `--outdir` for results created without a compatible input record, including when using `-resume`.
-
 ### Added
 - NCBI assembly inputs can supply annotated CDS translations when distributed proteins are unavailable. Shared protein accessions retain separate IDs for annotated loci.
 - Opt-in `arcadia_large` profile containing the OrthoFinder, SpeciesRax, bundle, ClipKIT, and large-family FastTree allocations validated on a 218-species plant dataset. Ordinary process resources remain aligned with the v2.0.0 release.
@@ -16,7 +12,6 @@ Finish in-flight analyses with the NovelTree revision that started them. This re
 - A dedicated reconciliation-ready tree layer that preserves original inferred trees while resolving multifurcations and bounding invalid branch lengths for SpeciesRax/GeneRax.
 
 ### Changed
-- Reusing an output directory checks the dataset and the published proteomes before downstream tasks start. Changed inputs require a new output directory.
 - Samplesheets require one row per normalized species name to keep proteomes and annotation records associated with a single input.
 - SpeciesRax family-size constraints are applied to OrthoFinder's native gene-count table before alignment and tree inference; excluded multicopy families continue through ordinary gene-family analysis.
 - Large-production resource scaling is isolated in `arcadia_large`; ordinary ClipKIT, FastTree, bundle, and OrthoFinder allocations follow the v2.0.0 resource policy.

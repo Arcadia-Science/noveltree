@@ -3,13 +3,19 @@
 process DOWNLOAD_NCBI {
     tag "${meta.id}"
     label 'process_single'
-    cache 'deep'
+    // Keep large intermediate genomes and annotations in work storage.
+    storeDir {
+        def outputUri = file(params.outdir).toUri().normalize().toString().replaceFirst('/+$', '')
+        def runDirectory = UUID.nameUUIDFromBytes(outputUri.getBytes('UTF-8')).toString()
+        workflow.workDir.resolve('ncbi-downloads').resolve(runDirectory).resolve(meta.id)
+    }
     container 'arcadiascience/preprocess_proteomes:1.1.0@sha256:6038cb58a7bc07286e666b94fc24a94a5361bff64c3c7485e2eb68c64151cfa2'
-    publishDir "${params.outdir}/downloads", mode: params.publish_dir_mode, saveAs: { name -> name.endsWith('.gff3') || name == 'fallback_data' ? null : name }, overwrite: true
+    publishDir "${params.outdir}/downloads", mode: params.publish_dir_mode, saveAs: { name -> name.endsWith('.gff3') || name in ['fallback_data', 'download.complete'] ? null : name }, overwrite: true
 
     input:
     tuple val(meta), val(source), path(override_gff, stageAs: 'override.gff3')
     output:
+    path 'download.complete'
     tuple val(meta), path("${meta.id}_downloaded.fasta"), emit: downloaded, optional: true
     tuple val(meta.id), path("${meta.id}_annotation.gff3"), emit: annotation, optional: true
     path "${meta.id}_download_metadata.json", optional: true
@@ -30,6 +36,7 @@ process DOWNLOAD_NCBI {
         datasets download genome accession '${source}' --include genome,gff3 --filename genome.zip
         unzip -q genome.zip -d fallback_data
     fi
+    echo '${source}' > download.complete
     """
 }
 

@@ -12,10 +12,10 @@ CONTAINER_TESTS = pytest.mark.skipif(
 )
 
 
-def invoke(tmp_path, workflow, results, arguments=(), *, expect_success=True):
+def invoke(tmp_path, workflow, results, arguments=()):
     result = subprocess.run(
         ["nextflow", "run", str(INTEGRATION / workflow), "-c", str(INTEGRATION / "docker.config"),
          "-ansi-log", "false", "--outdir", str(results), "-work-dir", str(tmp_path / "work"),
          *arguments], cwd=tmp_path, capture_output=True, text=True, timeout=240)
-    assert (result.returncode == 0) == expect_success, result.stdout + result.stderr
+    assert result.returncode == 0, result.stdout + result.stderr
     return result.stdout + result.stderr

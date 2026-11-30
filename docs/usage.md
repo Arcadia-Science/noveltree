@@ -67,13 +67,7 @@ A protein accession can occur at several annotated loci. Both NCBI input routes 
 
 Both tasks use published container images. NovelTree keeps the downloaded GFF3 in the task work directory and records its checksum in the download report.
 
-#### Reusing an output directory
-
-Use the same `--outdir` to continue an analysis of the same dataset. Before preparing proteomes, NovelTree compares the validated samplesheet, input file and annotation checksums, and preprocessing settings with the record in `pipeline_info/input_snapshots/`. You can move or rename a file and update its samplesheet path if its contents, species and input type are unchanged. The published validated samplesheet keeps the original paths. Changing file contents, database accessions or preprocessing settings requires a **new output directory**, even with `-resume`. After correcting an input, use the new output directory with `-resume` and retain the original task cache and work directory. Nextflow can then reuse completed tasks for unaffected species.
-
-The record includes the pipeline revision when available. When upgrading to a release that changes the prepared proteins or their IDs, use a fresh output directory. Finish in-flight analyses with their original revision.
-
-An unchanged rerun verifies checksums for the published proteomes and their ID maps and reuses them, including when you omit `-resume`. File-backed inputs, including remote files, must still be readable for checksum verification. Database accessions identify the snapshot first prepared in that directory. To fetch newer annotations for the same accession, start with a fresh output directory and without `-resume`. If a published proteome or ID map is damaged, you can restore the corresponding file from its normalization task in the work directory and verify its SHA-256 against the original normalization QC report. This check covers the inputs to proteome preparation. When changing downstream analysis parameters, follow the reuse instructions for those steps.
+If you change inputs or preprocessing settings, use a fresh `--outdir`.
 
 If the input task fails, check the accession and the reason in the task error. Missing or empty files and translation failures are reported separately. An assembly needs either distributed proteins or a genome with translatable CDS annotations. GFF3-based isoform filtering also needs a matching annotation when proteins are already available.
 
