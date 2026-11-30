@@ -114,4 +114,4 @@ unchanged. Normal Nextflow task caching and the stable published outputs support
 
 ### NCBI input reports
 
-Look in `downloads/` for `{species}_download_metadata.json` when NovelTree downloads the paired annotation for isoform filtering. A translated input on the protein-only download route writes `{species}_translation.json`. The `protein_source` field is `distributed` or `translated_cds`. For translations, `translated_proteins` gives the count and `excluded_cds` lists annotated exceptions. A distributed protein FASTA downloaded without the paired annotation has no translation report.
+Each NCBI input writes `downloads/{species}_download_metadata.json` with the resolved assembly version, protein source, output checksum, and availability of a matching annotation. For distributed proteins, `expanded_accessions` maps each shared protein accession to its emitted CDS IDs and annotated genes when a GFF3 is available. For translations, `translated_proteins` gives the count and `excluded_cds` lists skipped pseudogenes and exceptional translations.

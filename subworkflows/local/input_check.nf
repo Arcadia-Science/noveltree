@@ -60,7 +60,7 @@ def create_prots_channel(LinkedHashMap row) {
         // RefSeq proteomes always include isoforms — auto-override
         meta.filter_isoforms = 'yes'
         if (!params.preprocess) {
-            log.warn "NCBI input '${meta.id}' is not being isoform-filtered: enable --preprocess to use its paired GFF3 annotation."
+            log.warn "NCBI input '${meta.id}' is not being isoform-filtered: enable --preprocess to select one representative per annotated gene."
         }
     } else if (is_uniprot) {
         meta.source_type = 'uniprot'

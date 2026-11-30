@@ -46,13 +46,7 @@ The Docker image names follow this convention: `<BASE_NAME>:<SEMANTIC_VERSIONING
 
 ## NCBI assembly input image
 
-`DOWNLOAD_NCBI_ANNOTATED` and the NCBI accession route in `DOWNLOAD_INPUT` use the preprocessing image with Biopython added for CDS translation. Build it from the repository root before running these inputs locally.
-
-```sh
-docker build --platform linux/amd64 -t noveltree-ncbi-input:2.0 docker/ncbi_input
-```
-
-For AWS Batch, publish this image to an accessible registry and pass its full name with `--ncbi_input_container`.
+Downloads use the published Arcadia preprocessing image. Only assemblies that need CDS translation use the published BioContainers Biopython 1.84 image. Both tasks pin their image by digest. For a registry mirror, set `--ncbi_translation_container` to the mirrored translation image.
 
 ## Reproducibility and upstream availability
 

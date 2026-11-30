@@ -52,7 +52,7 @@ Preferred for model organisms with curated reference proteomes. The pipeline que
 
 #### NCBI assembly input
 
-Add a row like this to your samplesheet. Use a versioned RefSeq (`GCF_`) or GenBank (`GCA_`) assembly accession. Set `input_type=proteins` to request proteins for that species.
+Add a row like this to your samplesheet. Use a versioned RefSeq (`GCF_`) or GenBank (`GCA_`) assembly accession. An unversioned accession resolves to the current assembly version when downloaded. Each normalized species name must be unique in the samplesheet.
 
 ```csv
 species,input_data,input_type
@@ -63,7 +63,9 @@ NovelTree uses NCBI’s `protein.faa` if it is present and nonempty. Otherwise i
 
 For a local genome FASTA plus GFF3, first translate the CDS yourself and supply the resulting **protein FASTA**. You can provide its matching `annotation_gff3` for isoform filtering. The automatic genome download and translation route accepts an NCBI accession.
 
-Before the first Docker run, build the NCBI input image from the repository root. For AWS Batch, set `--ncbi_input_container` to a registry image your compute environment can pull. [Image build command](../docker/README.md#ncbi-assembly-input-image)
+A protein accession can occur at several annotated loci. Both NCBI input routes give each such CDS its own ID and retain the original accession. This preserves gene-family copy counts even when several loci encode the same amino acid sequence. Those copies provide no sequence evidence for their relative branching order. With preprocessing off, alternative isoforms are also retained, so record counts can exceed gene counts. Without a matching annotation, a distributed FASTA alone cannot establish genomic copy number.
+
+Both tasks use published container images. Start a fresh output directory for a full analysis if you replace an assembly or its annotation, since later workflow stages can reuse existing results.
 
 If the input task fails, check the accession and the reason in the task error. Missing or empty files and translation failures are reported separately. An assembly needs either distributed proteins or a genome with translatable CDS annotations. GFF3-based isoform filtering also needs a matching annotation when proteins are already available.
 

@@ -104,7 +104,7 @@ def check_samplesheet(file_in, file_out):
 
             if len(lspl) < len(REQUIRED) or len(lspl) > len(header):
                 print_error(
-                    f"Invalid number of columns (minimum = {len(REQUIRED)})!",
+                    f"Expected {len(REQUIRED)} to {len(header)} columns for this header, found {len(lspl)}.",
                     "Line", line,
                 )
 
