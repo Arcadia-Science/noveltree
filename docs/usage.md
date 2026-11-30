@@ -432,7 +432,17 @@ process {
 
 ##### NT-MAGUS-EMMA
 
-NovelTree selects up to 1,000 proteins within 25% of the median length for the backbone. FAMSA and FastTree supply a guide tree for MAGUS, which uses two merge samples. EMMA reuses that tree to add remaining proteins. MMseqs2 shortlists profiles for each query, with full scoring when no profile matches. MAFFT additions run in parallel within the task CPU allocation. NovelTree removes query-only insertion columns before trimming. With no queries the backbone is the alignment. If too few sequences qualify for the backbone, the workflow aligns the family together. Families of up to three proteins use MAFFT L-INS-i.
+NovelTree selects up to 1,000 proteins within 25% of the median length for the backbone. FAMSA and FastTree supply a guide tree for MAGUS, which uses two merge samples. EMMA reuses that tree to add remaining proteins. MMseqs2 shortlists profiles for each query, with full scoring when no profile matches. MAFFT additions run in parallel within the task CPU allocation. When a column contains residues only from added proteins, NovelTree retains the full alignment in a compressed FASTA with those residues in lowercase. Trimming and tree inference use the backbone-supported columns. CPU, memory and time requests depend on family size and the longest protein. A failed NT-MAGUS-EMMA task gets one retry with increased memory and time up to the configured limits. With no queries the backbone is the alignment. If too few sequences qualify for the backbone, the workflow aligns the family together. Families of up to three proteins use MAFFT L-INS-i.
+
+Initial NT-MAGUS-EMMA requests use the number of proteins multiplied by the longest ungapped protein length. This upper bound is available before alignment. The benchmark workers used eight CPUs and 32 GB. The tiers are provisional scheduling estimates, particularly for families above 10,000 proteins.
+
+| Proteins × longest length (residues) | CPUs | Memory | Time limit |
+|---|---:|---:|---:|
+| ≤100,000 | 2 | 4 GB | 1 h |
+| 100,001–500,000 | 4 | 8 GB | 2 h |
+| 500,001–5,000,000 | 8 | 32 GB | 6 h |
+| >5,000,000 | 8 | 64 GB | 24 h |
+
 
 If primary alignment fails in default or adaptive mode, NovelTree sends the original proteins and species map to FAMSA. Use a fresh `--outdir` when changing alignment strategies because downstream trees may already exist.
 
