@@ -20,3 +20,11 @@ jobs:
       - run: python -m pytest -q tests/test_alignment_container.py
         env:
           RUN_DOCKER_TESTS: '1'
+      - name: Show failed alignment tasks
+        if: failure()
+        run: |
+          find /tmp/pytest-of-runner -name .exitcode -type f | while read -r status; do
+            if [ "$(cat "$status")" != 0 ]; then
+              tail -60 "$(dirname "$status")/.command.err"
+            fi
+          done
