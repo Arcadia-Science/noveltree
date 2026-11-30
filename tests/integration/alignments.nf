@@ -3,7 +3,7 @@ include { INFER_GENE_TREES as REMAINING_GENE_FAMILIES } from '../../subworkflows
 
 workflow {
     families = Channel.fromPath("${params.fixtures}/*.fa", checkIfExists: true).map { fa ->
-        tuple([og: fa.baseName, n_seq: fa.countFasta()], fa, file("${params.fixtures}/${fa.baseName}.map.link"))
+        tuple([og: fa.baseName, n_seq: fa.baseName.startsWith('Size') ? fa.baseName.substring(4).toInteger() : fa.countFasta()], fa, file("${params.fixtures}/${fa.baseName}.map.link"))
     }
     families.branch {
         species: it[0].og == 'OGbackbone'

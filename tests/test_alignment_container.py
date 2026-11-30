@@ -35,3 +35,22 @@ def test_alignment_tracks(tmp_path, trimmer):
     assert json.loads((original / 'OGquery_emma.json').read_text())['prefilter']['enabled']
     repeated = invoke(tmp_path, 'alignments.nf', out, args)
     assert 'Submitted process' not in repeated
+
+
+def test_adaptive_boundaries(tmp_path):
+    fixtures = tmp_path / 'families'
+    fixtures.mkdir()
+    source = (INTEGRATION / 'fixtures/OGwitch.fa').read_text()
+    ids = [line[1:] for line in source.splitlines() if line.startswith('>')]
+    mapping = ''.join(f"{gene}\t{gene.split('_')[0]}\n" for gene in ids)
+    tiers = {200: 'linsi', 201: 'emma', 50000: 'emma', 50001: 'famsa'}
+    for count in tiers:
+        (fixtures / f'Size{count}.fa').write_text(source)
+        (fixtures / f'Size{count}.map.link').write_text(mapping)
+    out = tmp_path / 'out'
+    invoke(tmp_path, 'alignments.nf', out, [
+        '-c', str(INTEGRATION / 'alignment.config'), '--fixtures', str(fixtures),
+        '--aligner', 'adaptive', '--mafft_mode', 'linsi', '--msa_trimmer', 'none',
+    ])
+    for count, method in tiers.items():
+        assert (out / f'alignments/original/Size{count}_{method}.fa').stat().st_size
