@@ -3,7 +3,7 @@
 process DOWNLOAD_NCBI_ANNOTATED {
     tag "${meta.id}"
     label 'process_single'
-    container 'arcadiascience/preprocess_proteomes:1.1.0'
+    container params.ncbi_input_container
     storeDir "${params.outdir}/downloads"
 
     input:
@@ -18,6 +18,10 @@ process DOWNLOAD_NCBI_ANNOTATED {
     """
     datasets download genome accession '${source}' --include protein,gff3 --filename data.zip
     unzip -q data.zip -d ncbi_data
+    if ! find ncbi_data -name protein.faa -size +0c | grep -q .; then
+        datasets download genome accession '${source}' --include genome,gff3 --filename genome.zip
+        unzip -oq genome.zip -d ncbi_data
+    fi
     extract_ncbi_proteome.py --directory ncbi_data --accession '${source}' \\
         --protein-output '${meta.id}_downloaded.fasta' \\
         --annotation-output '${meta.id}_annotation.gff3' \\

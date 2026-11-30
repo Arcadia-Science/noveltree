@@ -2,7 +2,7 @@ process DOWNLOAD_INPUT {
     tag "${meta.id}"
     label 'process_single'
 
-    container 'arcadiascience/preprocess_proteomes:1.1.0'
+    container { meta.source_type == 'ncbi_refseq' ? params.ncbi_input_container : 'arcadiascience/preprocess_proteomes:1.1.0' }
 
     storeDir "${params.outdir}/downloads"
 
@@ -11,6 +11,8 @@ process DOWNLOAD_INPUT {
 
     output:
     tuple val(meta), path("${meta.id}_downloaded.*"), emit: downloaded
+
+    tuple val(meta.id), path("${meta.id}_translation.json"), emit: translation, optional: true
 
     when:
     task.ext.when == null || task.ext.when
@@ -22,12 +24,15 @@ process DOWNLOAD_INPUT {
         unzip -o data.zip -d ncbi_data
 
         PROTEIN_FILE=\$(find ncbi_data -name 'protein.faa' | head -1)
-        if [ -z "\${PROTEIN_FILE}" ]; then
-            echo "ERROR: No protein.faa found for accession ${source}. This genome may lack protein annotations." >&2
-            exit 1
+        if [ -s "\${PROTEIN_FILE}" ]; then
+            mv "\${PROTEIN_FILE}" "${meta.id}_downloaded.fasta"
+        else
+            datasets download genome accession '${source}' --include genome,gff3 --filename genome.zip
+            unzip -oq genome.zip -d ncbi_data
+            extract_ncbi_proteome.py --directory ncbi_data --accession '${source}' \
+                --protein-output '${meta.id}_downloaded.fasta' --annotation-output translated.gff3 \
+                --metadata-output '${meta.id}_translation.json'
         fi
-
-        mv "\${PROTEIN_FILE}" "${meta.id}_downloaded.fasta"
 
         cat <<-END_VERSIONS > versions.yml
         "${task.process}":

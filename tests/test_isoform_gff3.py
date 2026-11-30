@@ -136,3 +136,43 @@ def test_legacy_brackets_gzip_and_missing_gene_warning(tmp_path, capsys):
     filter_isoforms(source, output)
     assert output.read_text().count(">") == 2
     assert "1 proteins have no recognized" in capsys.readouterr().err
+
+
+def test_split_cds_on_both_strands(tmp_path):
+    from translate_gff_cds import translate
+
+    genome = tmp_path / "assembly.fa"
+    annotation = tmp_path / "features.gff3"
+    output = tmp_path / "proteins.fa"
+    genome.write_text(">forward\nATGACCCCAAATAA\n>reverse\nTTATTTGGGGTCAT\n")
+    annotation.write_text(
+        "forward\tx\tCDS\t1\t4\t.\t+\t0\tprotein_id=p\n"
+        "forward\tx\tCDS\t10\t14\t.\t+\t2\tprotein_id=p\n"
+        "reverse\tx\tCDS\t1\t5\t.\t-\t2\tprotein_id=q\n"
+        "reverse\tx\tCDS\t11\t14\t.\t-\t0\tprotein_id=q\n"
+    )
+    assert translate(genome, annotation, output)["translated_proteins"] == 2
+    assert output.read_text() == ">p\nMK\n>q\nMK\n"
+
+
+def test_missing_proteome_uses_cds_ids_and_records_source(tmp_path):
+    root = tmp_path / "ncbi_dataset" / "data"
+    assembly = root / "GCF_123.2"
+    assembly.mkdir(parents=True)
+    (root / "assembly_data_report.jsonl").write_text('{"accession":"GCF_123.2"}\n')
+    (assembly / "genomic.fna").write_text(">chr\nATGAAATAA\n")
+    (assembly / "genomic.gff").write_text(
+        "chr\t.\tCDS\t1\t9\t.\t+\t0\tID=cds1;Dbxref=GeneID:1\n"
+    )
+    protein, annotation, metadata = [tmp_path / n for n in ("p.fa", "g.gff", "meta.json")]
+    extract(tmp_path, "GCF_123.2", protein, annotation, metadata)
+    assert protein.read_text() == ">cds1\nMK\n"
+    assert json.loads(metadata.read_text())["protein_source"] == "translated_cds"
+    report = filter_proteome(protein, annotation, tmp_path / "selected.fa",
+                             tmp_path / "ledger.tsv", tmp_path / "qc.json", "sp")
+    assert report["retained"] == 1
+
+    (assembly / "protein.faa").write_text(">published\nMGT\n")
+    extract(tmp_path, "GCF_123.2", protein, annotation, metadata)
+    assert protein.read_text() == ">published\nMGT\n"
+    assert json.loads(metadata.read_text())["protein_source"] == "distributed"

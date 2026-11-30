@@ -75,7 +75,7 @@ def protein_gene_mapping(path):
                 raise ValueError(f'GFF3 line {number}: multiple feature IDs')
             identifier = identifiers[0] if identifiers else None
             gene_ids = frozenset(x for x in attributes.get('Dbxref', ()) if x.startswith('GeneID:') and x != 'GeneID:')
-            proteins = attributes.get('protein_id', ())
+            proteins = attributes.get('protein_id', ()) or (identifiers if fields[2] == 'CDS' else ())
             feature = (fields[2], attributes.get('Parent', ()), gene_ids, fields[0], fields[6])
             if identifier:
                 if identifier in features and features[identifier] != feature:

@@ -24,13 +24,21 @@ def extract(directory, accession, protein_output, annotation_output, metadata_ou
         raise ValueError(f'Invalid resolved assembly accession: {resolved}')
     protein = root / resolved / 'protein.faa'
     annotation = root / resolved / 'genomic.gff'
-    for path in (protein, annotation):
-        if not path.is_file() or not path.stat().st_size:
-            raise ValueError(f'Missing/empty annotation package file: {path}')
+    if not annotation.is_file() or not annotation.stat().st_size:
+        raise ValueError(f'Missing/empty annotation package file: {annotation}')
     metadata = dict(requested_accession=accession, resolved_accession=resolved,
-                    assembly_report=matches[0], protein_sha256=checksum(protein),
-                    annotation_sha256=checksum(annotation))
-    shutil.copyfile(protein, protein_output)
+                    assembly_report=matches[0], annotation_sha256=checksum(annotation))
+    if protein.is_file() and protein.stat().st_size:
+        shutil.copyfile(protein, protein_output)
+        metadata["protein_source"] = "distributed"
+    else:
+        from translate_gff_cds import translate
+        assemblies = list((root / resolved).glob("*genomic.fna"))
+        if len(assemblies) != 1:
+            raise ValueError(f"Expected one genomic FASTA for {resolved}, found {len(assemblies)}")
+        metadata.update(translate(assemblies[0], annotation, protein_output))
+        metadata.update(protein_source="translated_cds", genome_sha256=checksum(assemblies[0]))
+    metadata["protein_sha256"] = checksum(protein_output)
     shutil.copyfile(annotation, annotation_output)
     metadata_output.write_text(json.dumps(metadata, indent=2) + '\n')
 

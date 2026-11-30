@@ -151,7 +151,9 @@ selection reasons, counts and source checksums. On failure, inspect these
 diagnostics in the failing task's work directory; failed-task outputs are not
 published by Nextflow. Original selected IDs connect the ledger to
 `preprocessing/final_proteomes/<species>.protein_map.tsv` after canonicalization.
-Paired NCBI downloads retain assembly/annotation metadata under `downloads/`.
+For an NCBI assembly accession, NovelTree uses the distributed proteins when available. If the protein FASTA is empty or absent, it requests the genome and GFF3 for that assembly and translates the annotated coding sequences. It follows strand, CDS phase, and the annotated genetic code. Annotated pseudogenes and exceptional translations are excluded and listed in the metadata. Successful translations use the protein accession when available and the CDS feature ID otherwise.
+
+Paired NCBI downloads retain assembly/annotation metadata under `downloads/`. With preprocessing disabled, a translated input has a separate translation report in that directory. Build the NCBI input image before running locally (`docker build --platform linux/amd64 -t noveltree-ncbi-input:2.0 docker/ncbi_input`). For AWS Batch, set `--ncbi_input_container` to the image in a registry accessible to your compute environment.
 Supplied annotations are staged as actual task files, including S3 objects.
 Quote CSV fields containing commas; normalized species names must be unique.
 
