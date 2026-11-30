@@ -129,7 +129,22 @@ def protein_gene_mapping(path):
         memo[identifier] = gene_ids, genes
         return gene_ids, genes
 
-    names = locus_names(key for _, keys in cds for key in keys)
+    # Some exporters assign a distinct CDS ID to each coding exon. Segments
+    # of the same product on the same transcript describe one translation.
+    transcript_segments = defaultdict(set)
+    for feature, keys in cds:
+        parents = feature[1]
+        if len(parents) == 1 and features.get(parents[0], (None,))[0] in ("transcript", "mRNA"):
+            for key in keys:
+                transcript_segments[key[0], parents[0]].add(key)
+    representatives = {}
+    for segments in transcript_segments.values():
+        representative = min(segments)
+        representatives.update(dict.fromkeys(segments, representative))
+    raw_keys = {key for _, keys in cds for key in keys}
+    canonical = {key: representatives.get(key, key) for key in raw_keys}
+    locus_ids = locus_names(canonical.values())
+    names = {key: locus_ids[value] for key, value in canonical.items()}
     aliases = defaultdict(set)
     for (protein, locus), name in names.items():
         aliases[protein].add(name)
@@ -155,7 +170,7 @@ def protein_gene_mapping(path):
         except ValueError as error:
             for protein in proteins:
                 problems[names[protein]].add(str(error))
-    return mapping, problems, metadata, aliases
+    return mapping, problems, metadata, aliases, names
 
 
 def locus_records(fasta, aliases):
@@ -174,7 +189,7 @@ def check_copy_assignment(protein, accession, mapping, problems):
 
 def expand_distributed(fasta, annotation, output):
     """Retain isoforms and unpack sequence accessions explicitly reused by the annotation."""
-    mapping, problems, _, aliases = protein_gene_mapping(annotation)
+    mapping, problems, _, aliases, _ = protein_gene_mapping(annotation)
     expanded, seen = {}, set()
     temp = None
     try:
@@ -200,7 +215,7 @@ def filter_proteome(fasta, gff3, output, ledger, qc, species):
     paths = [fasta, gff3, output, ledger, qc]
     if len({path.resolve() for path in paths}) != len(paths):
         raise ValueError('Input and output paths must be distinct')
-    mapping, problems, metadata, aliases = protein_gene_mapping(gff3)
+    mapping, problems, metadata, aliases, _ = protein_gene_mapping(gff3)
     annotation_sha256 = checksum(gff3)
     rows, best, seen, errors = [], {}, set(), []
     source_ids = {name: accession for accession, group in aliases.items() for name in group}

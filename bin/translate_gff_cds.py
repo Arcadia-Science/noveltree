@@ -1,7 +1,7 @@
 """Recover proteins from NCBI genomic sequence and annotated coding features."""
 
 from collections import defaultdict
-from filter_isoforms_gff3 import (cds_key, check_copy_assignment, locus_names, open_text,
+from filter_isoforms_gff3 import (cds_key, check_copy_assignment, open_text,
                                  parse_attributes, protein_gene_mapping)
 from pathlib import Path
 from tempfile import NamedTemporaryFile
@@ -15,6 +15,8 @@ def translate(assembly, annotation, output):
     except ImportError as error:
         raise ValueError("CDS translation requires Biopython in the translation container") from error
 
+    mapping, problems, _, _, names = protein_gene_mapping(annotation)
+    source_ids = {name: key[0] for key, name in names.items()}
     segments = defaultdict(list)
     excluded = {}
     with open_text(annotation) as handle:
@@ -35,7 +37,7 @@ def translate(assembly, annotation, output):
                     f"CDS has no unambiguous identifier at {seqid}:{start}"
                 )
             (protein,) = identifiers
-            key = cds_key(attrs, protein)
+            key = names[cds_key(attrs, protein)]
             reasons = [f"{tag}={','.join(attrs[tag])}"
                        for tag in ("pseudo", "pseudogene", "exception", "transl_except")
                        if tag in attrs]
@@ -55,10 +57,8 @@ def translate(assembly, annotation, output):
                     or ("partial" in attrs and "start_range" not in attrs and "end_range" not in attrs),
                 )
             )
-    names = locus_names(segments.keys() | excluded.keys())
-    mapping, problems, _, _ = protein_gene_mapping(annotation)
     for key in segments.keys() - excluded.keys():
-        check_copy_assignment(names[key], key[0], mapping, problems)
+        check_copy_assignment(key, source_ids[key], mapping, problems)
     genome = SeqIO.index(str(assembly), "fasta")
     shared_sequences = {}
     count = 0
@@ -67,12 +67,11 @@ def translate(assembly, annotation, output):
         with NamedTemporaryFile(mode="w", dir=output.parent, delete=False) as handle:
             temp = Path(handle.name)
             cached_id, seq = None, None
-            for key, cds in sorted(
+            for protein, cds in sorted(
                 segments.items(), key=lambda entry: entry[1][0][0]
             ):
-                if key in excluded:
+                if protein in excluded:
                     continue
-                protein = names[key]
                 seqid, strand, table = cds[0][0], cds[0][1], cds[0][5]
                 if strand not in ("+", "-") or any(
                     (r[0], r[1], r[5]) != (seqid, strand, table) for r in cds
@@ -116,7 +115,7 @@ def translate(assembly, annotation, output):
                     in CodonTable.unambiguous_dna_by_id[table].start_codons
                 ):
                     aa = "M" + aa[1:]
-                accession, _ = key
+                accession = source_ids[protein]
                 if protein != accession and shared_sequences.setdefault(accession, aa) != aa:
                     raise ValueError(f"CDS features for {accession} translate to different proteins")
                 handle.write(f">{protein}\n{aa}\n")
@@ -129,4 +128,4 @@ def translate(assembly, annotation, output):
         if temp is not None:
             temp.unlink(missing_ok=True)
     return {"translated_proteins": count,
-            "excluded_cds": {names[key]: reason for key, reason in excluded.items()}}
+            "excluded_cds": excluded}

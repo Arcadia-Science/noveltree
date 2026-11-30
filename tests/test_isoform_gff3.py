@@ -268,3 +268,23 @@ def test_extraction_preserves_isoforms_and_copies_before_optional_filtering(tmp_
         filter_proteome(output, override, selected, tmp_path / "ledger", tmp_path / "qc", "sp")
         assert {h.split()[0] for h, _ in fasta_records(selected)} == {"q", "p.locus.c10"}
         published.unlink(missing_ok=True)
+
+
+def test_separate_cds_ids_on_one_transcript_form_one_protein(tmp_path):
+    from filter_isoforms_gff3 import expand_distributed, fasta_records
+    from translate_gff_cds import translate
+
+    gff = tmp_path / "genes.gff3"
+    gff.write_text(
+        "chr\t.\tgene\t1\t14\t.\t+\t.\tID=g\n"
+        "chr\t.\tmRNA\t1\t14\t.\t+\t.\tID=t;Parent=g\n"
+        "chr\t.\tCDS\t1\t4\t.\t+\t0\tID=e1;protein_id=p;Parent=t\n"
+        "chr\t.\tCDS\t10\t14\t.\t+\t2\tID=e2;protein_id=p;Parent=t\n"
+    )
+    genome, protein = tmp_path / "genome", tmp_path / "protein"
+    genome.write_text(">chr\nATGACCCCAAATAA\n")
+    protein.write_text(">p\nMK\n")
+    for run, source in ((expand_distributed, protein), (translate, genome)):
+        output = tmp_path / "out"
+        run(source, gff, output)
+        assert list(fasta_records(output)) == [("p", "MK")]
