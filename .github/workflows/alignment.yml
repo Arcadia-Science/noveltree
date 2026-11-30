@@ -25,6 +25,8 @@ jobs:
         run: |
           find /tmp/pytest-of-runner -name .exitcode -type f | while read -r status; do
             if [ "$(cat "$status")" != 0 ]; then
-              tail -60 "$(dirname "$status")/.command.err"
+              for log in .command.err .command.log; do
+                [ ! -f "$(dirname "$status")/$log" ] || tail -60 "$(dirname "$status")/$log"
+              done
             fi
           done

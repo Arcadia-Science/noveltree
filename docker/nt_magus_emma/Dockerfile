@@ -48,4 +48,6 @@ COPY light_emma.py /usr/local/bin/light_emma.py
 RUN chmod +x /usr/local/bin/light_emma.py
 ENV LIGHT_EMMA_PYTHON=/usr/bin/python3 LIGHT_EMMA_MAGUS=/usr/local/lib/python3.8/dist-packages/witch_msa/tools/magus/magus.py LIGHT_EMMA_EMMA=/opt/EMMA/emma.py LIGHT_EMMA_FASTTREE=/usr/local/bin/FastTreeMP \
     OPENBLAS_CORETYPE=Haswell
+# EMMA uses main.config on every invocation, including in read-only containers.
+RUN cd /opt/EMMA && /usr/bin/python3 -c "from setup import setup; setup(True, 'linux')"
 CMD ["/bin/bash"]

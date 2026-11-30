@@ -59,4 +59,4 @@ If an upstream repository is ever renamed, deleted, or made unavailable, **the p
 
 ### NT-MAGUS-EMMA
 
-Build the Linux AMD64 workflow image from the NovelTree checkout with `docker build --platform linux/amd64 -t arcadiascience/nt_magus_emma:1.0.0 docker/nt_magus_emma`. The build context includes the EMMA patches and protein alignment driver.
+Build the Linux AMD64 workflow image from the NovelTree checkout with `docker build --platform linux/amd64 -t arcadiascience/nt_magus_emma:1.0.1 docker/nt_magus_emma`. The build context includes the EMMA patches and protein alignment driver.
