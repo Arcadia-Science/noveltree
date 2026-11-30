@@ -103,9 +103,9 @@
                 },
                 "aligner": {
                     "type": "string",
-                    "default": "adaptive",
-                    "description": "Alignment method. 'adaptive' (default) uses three-tier routing: MAFFT_TIER1 for ≤200 seqs → WITCH_TIER2 for ≤1000 → FAMSA_TIER3 for larger, with automatic fallback. 'mafft', 'witch', and 'famsa' use a single aligner for all families.",
-                    "enum": ["adaptive", "mafft", "witch", "famsa"]
+                    "default": "nt-magus-emma",
+                    "description": "Alignment method. NT-MAGUS-EMMA is the default at all sizes. Adaptive mode uses MAFFT through 200 proteins, NT-MAGUS-EMMA through 50,000, then FAMSA. 'mafft', 'witch', and 'famsa' use a single aligner for all families.",
+                    "enum": ["nt-magus-emma", "adaptive", "mafft", "witch", "famsa"]
                 },
                 "msa_trimmer": {
                     "type": "string",
@@ -217,15 +217,20 @@
                     "description": "MAFFT algorithm for tier-1 alignment. E-INS-i for sequences with conserved motifs, L-INS-i for globally alignable sequences.",
                     "enum": ["einsi", "linsi"]
                 },
+                "nt_magus_emma_container": {
+                    "type": "string",
+                    "default": "arcadiascience/nt_magus_emma:1.0.0@sha256:07c6b82e8decd7baa0f790493dce97069e1d8ea2067288127e920ca641c23f68",
+                    "description": "Container for the NovelTree MAGUS–EMMA alignment workflow."
+                },
                 "align_tier1_max": {
                     "type": "integer",
                     "default": 200,
-                    "description": "Maximum sequences for tier-1 MAFFT alignment. Families above this use WITCH."
+                    "description": "Maximum sequences for tier-1 MAFFT alignment. Families above this use NT-MAGUS-EMMA in adaptive mode."
                 },
                 "align_tier2_max": {
                     "type": "integer",
-                    "default": 1000,
-                    "description": "Maximum sequences for tier-2 WITCH alignment. Families above this use FAMSA."
+                    "default": 50000,
+                    "description": "Maximum sequences for tier-2 NT-MAGUS-EMMA alignment. Families above this use FAMSA."
                 },
                 "test_run": {
                     "type": "boolean",

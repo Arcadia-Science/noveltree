@@ -1,5 +1,5 @@
 // Legacy single-aligner includes (used when aligner != 'adaptive')
-if (params.aligner != 'adaptive') {
+if (!(params.aligner in ['adaptive','nt-magus-emma'])) {
     if (params.aligner == "witch") {
         include { WITCH as ALIGN_SEQS             } from '../../modules/local/witch'
     } else if (params.aligner == "famsa") {
@@ -10,9 +10,9 @@ if (params.aligner != 'adaptive') {
 }
 
 // Adaptive alignment includes (used when aligner == 'adaptive')
-if (params.aligner == 'adaptive') {
+if (params.aligner in ['adaptive','nt-magus-emma']) {
     include { MAFFT_TIER1                         } from '../../modules/local/mafft_tier1'
-    include { WITCH as WITCH_TIER2                } from '../../modules/local/witch'
+    include { NT_MAGUS_EMMA                } from '../../modules/local/nt_magus_emma'
     include { FAMSA as FAMSA_TIER3                } from '../../modules/local/famsa'
     include { FAMSA as FAMSA_FALLBACK             } from '../../modules/local/famsa'
 }
@@ -42,19 +42,19 @@ workflow INFER_GENE_TREES {
 
     main:
 
-    if (params.aligner == 'adaptive') {
+    if (params.aligner in ['adaptive','nt-magus-emma']) {
         // ── Size-adaptive alignment routing ──────────────────────────────
         // Branch into tiers based on sequence count (meta.n_seq set in main.nf)
         fas.branch {
-            tier1: it[0].n_seq <= params.align_tier1_max
-            tier2: it[0].n_seq <= params.align_tier2_max
+            tier1: params.aligner == 'adaptive' && it[0].n_seq <= params.align_tier1_max
+            tier2: params.aligner == 'nt-magus-emma' || it[0].n_seq <= params.align_tier2_max
             tier3: true
         }.set { tiered }
 
         // ── storeDir-aware pre-filter for alignment fallback ─────────────
         // On resume, OGs that previously fell back to FAMSA have only a
-        // _famsa.fa in storeDir — no MAFFT/WITCH output.  Without this
-        // filter, MAFFT/WITCH would rerun them (and fail again) before
+        // _famsa.fa in storeDir — no MAFFT/NT-MAGUS-EMMA output.  Without this
+        // filter, MAFFT/NT-MAGUS-EMMA would rerun them (and fail again) before
         // routing to FAMSA_FALLBACK.  We check storeDir upfront.
         def alnStore = "${params.outdir}/alignments/original"
 
@@ -71,10 +71,10 @@ workflow INFER_GENE_TREES {
         // Tier 1: MAFFT E-INS-i or L-INS-i (small families, ≤200 seqs)
         MAFFT_TIER1(tier1_routed.needs_aligner)
 
-        // Tier 2: WITCH (medium families, 201–1000 seqs by default)
-        WITCH_TIER2(tier2_routed.needs_aligner)
+        // Tier 2: NT-MAGUS-EMMA (all sizes by default)
+        NT_MAGUS_EMMA(tier2_routed.needs_aligner)
 
-        // Tier 3: FAMSA2 with accuracy flags (large families, >1000 seqs)
+        // Tier 3: FAMSA2 with accuracy flags (large families, >50,000 seqs)
         FAMSA_TIER3(tiered.tier3)
 
         // Detect vanished OGs: present in input but absent from output.
@@ -89,7 +89,7 @@ workflow INFER_GENE_TREES {
             .join(tier1_routed.needs_aligner.map { meta, fasta, family_map -> [meta.og, meta, fasta, family_map] })
             .map { og, meta, fasta, family_map -> [meta, fasta, family_map] }
 
-        tier2_produced = WITCH_TIER2.out.msas.map { meta, aln -> [meta.og, true] }
+        tier2_produced = NT_MAGUS_EMMA.out.msas.map { meta, aln -> [meta.og, true] }
         newly_failed_tier2 = tier2_routed.needs_aligner
             .map { meta, fasta, family_map -> [meta.og, true] }
             .join(tier2_produced, remainder: true)
@@ -108,12 +108,12 @@ workflow INFER_GENE_TREES {
 
         // Combine successful primary alignments with fallback
         all_msas = MAFFT_TIER1.out.msas
-            .mix(WITCH_TIER2.out.msas)
+            .mix(NT_MAGUS_EMMA.out.msas)
             .mix(FAMSA_TIER3.out.msas)
             .mix(FAMSA_FALLBACK.out.msas)
 
         all_map_links = MAFFT_TIER1.out.map_link
-            .mix(WITCH_TIER2.out.map_link)
+            .mix(NT_MAGUS_EMMA.out.map_link)
             .mix(FAMSA_TIER3.out.map_link)
             .mix(FAMSA_FALLBACK.out.map_link)
 
