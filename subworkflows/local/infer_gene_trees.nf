@@ -98,6 +98,12 @@ workflow INFER_GENE_TREES {
             .join(tier2_routed.needs_aligner.map { meta, fasta, family_map -> [meta.og, meta, fasta, family_map] })
             .map { og, meta, fasta, family_map -> [meta, fasta, family_map] }
 
+        fallback_rows = newly_failed_tier1.mix(newly_failed_tier2, tier1_routed.has_famsa, tier2_routed.has_famsa)
+            .map { meta, fa, mapping ->
+                def event = file("${params.outdir}/alignments/fallback_events/${meta.og}.tsv")
+                event.exists() ? event.text.trim() : "${meta.og}\tunknown\tprimary failure details unavailable"
+            }
+
         // Run FAMSA fallback: fresh failures + pre-existing fallback OGs
         FAMSA_FALLBACK(
             newly_failed_tier1
@@ -118,6 +124,7 @@ workflow INFER_GENE_TREES {
             .mix(FAMSA_FALLBACK.out.map_link)
 
     } else {
+        fallback_rows = Channel.empty()
         // ── Legacy single-aligner path ──────────────────────────────────
         ALIGN_SEQS(fas)
 
@@ -201,9 +208,20 @@ workflow INFER_GENE_TREES {
     PREPARE_RECONCILIATION_TREE(reconciliation_inputs)
 
     emit:
+    fallback_rows
     phylogeny = PREPARE_RECONCILIATION_TREE.out.tree
     original_phylogeny = raw_phylogeny
     reconciliation_qc = PREPARE_RECONCILIATION_TREE.out.qc
     map_link
     cleaned_msas
+}
+
+workflow SUMMARIZE_ALIGNMENT_FALLBACKS {
+    take:
+    rows
+
+    main:
+    rows.map { row -> row + '\n' }.ifEmpty('')
+        .collectFile(name: 'famsa_fallbacks.tsv', storeDir: "${params.outdir}/alignments",
+                     seed: 'family\tprimary_aligner\treason\n', newLine: false, sort: true)
 }

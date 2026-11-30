@@ -75,6 +75,7 @@ if (needs_reference_chronogram && (!params.reference_time_tree || params.referen
 include { INPUT_CHECK                                    } from './subworkflows/local/input_check'
 include { PREPARE_INPUTS                                 } from './subworkflows/local/prepare_inputs'
 include { INFER_ORTHOGROUPS                              } from './subworkflows/local/infer_orthogroups'
+include { SUMMARIZE_ALIGNMENT_FALLBACKS } from './subworkflows/local/infer_gene_trees'
 include { INFER_GENE_TREES as SPECIESTREE_GENE_FAMILIES  } from './subworkflows/local/infer_gene_trees'
 include { INFER_GENE_TREES as REMAINING_GENE_FAMILIES    } from './subworkflows/local/infer_gene_trees'
 include { RECONCILE_TREES                                } from './subworkflows/local/reconcile_trees'
@@ -176,6 +177,8 @@ workflow NOVELTREE {
     // 5. Gene tree inference (alignment → trimming → phylogeny)
     SPECIESTREE_GENE_FAMILIES(INFER_ORTHOGROUPS.out.spptree_fas)
     REMAINING_GENE_FAMILIES(INFER_ORTHOGROUPS.out.genetree_fas)
+
+    SUMMARIZE_ALIGNMENT_FALLBACKS(SPECIESTREE_GENE_FAMILIES.out.fallback_rows.mix(REMAINING_GENE_FAMILIES.out.fallback_rows))
 
     // 6. Species tree + gene-tree/species-tree reconciliation
     RECONCILE_TREES(

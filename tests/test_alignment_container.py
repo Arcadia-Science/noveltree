@@ -33,6 +33,9 @@ def test_alignment_tracks(tmp_path, trimmer):
         assert (original / f'species_protein_maps/{family}_map.link').read_bytes() == (fixtures / f'{family}.map.link').read_bytes()
         assert (out / f'gene_family_trees/reconciliation_ready/{family}_reconciliation_ready.newick').stat().st_size
     assert json.loads((original / 'OGquery_emma.json').read_text())['prefilter']['enabled']
+    report = (out / 'alignments/famsa_fallbacks.tsv').read_text().splitlines()
+    assert report[0] == 'family\tprimary_aligner\treason'
+    assert [line.split('\t')[0] for line in report[1:]] == ['OGfallback']
     repeated = invoke(tmp_path, 'alignments.nf', out, args)
     assert 'Submitted process' not in repeated
 

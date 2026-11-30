@@ -4,6 +4,8 @@ on:
     paths:
       - 'docker/nt_magus_emma/**'
       - 'modules/local/nt_magus_emma.nf'
+      - 'bin/prepare_emma_alignment.py'
+      - 'conf/modules.config'
       - 'subworkflows/local/infer_gene_trees.nf'
       - 'tests/integration/**'
       - 'tests/test_alignment_container.py'
