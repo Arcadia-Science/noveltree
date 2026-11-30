@@ -1,6 +1,5 @@
 process NT_MAGUS_EMMA {
     tag "${meta.og}"
-    label 'process_high'
     container params.nt_magus_emma_container
     storeDir "${params.outdir}/alignments/original"
     input:
@@ -9,10 +8,12 @@ process NT_MAGUS_EMMA {
     tuple val(meta), path("${fasta.baseName}_emma.fa"), emit: msas
     tuple val(meta), path("species_protein_maps/${fasta.baseName}_map.link"), emit: map_link
     path "${fasta.baseName}_emma.json"
+    path "${fasta.baseName}_emma_full.fa.gz", optional: true
     script:
     """
-    light_emma.py --workdir alignment-work -i '${fasta}' -o '${fasta.baseName}_emma.fa' -t ${task.cpus} \
-        --prefilter on --insertions remove --report '${fasta.baseName}_emma.json'
+    light_emma.py --workdir alignment-work -i '${fasta}' -o alignment-work/full.fa -t ${task.cpus} \
+        --prefilter on --insertions lowercase --report '${fasta.baseName}_emma.json'
+    prepare_emma_alignment.py alignment-work/full.fa '${fasta.baseName}_emma.fa' '${fasta.baseName}_emma_full.fa.gz' '${fasta.baseName}_emma.json'
     rm -rf alignment-work
     mkdir species_protein_maps
     cp '${family_map}' 'species_protein_maps/${fasta.baseName}_map.link'
