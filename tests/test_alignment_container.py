@@ -1,0 +1,37 @@
+"""Exercise both family tracks with the release container and existing downstream tools."""
+import json
+
+import pytest
+from container_helpers import CONTAINER_TESTS, INTEGRATION, invoke
+
+pytestmark = CONTAINER_TESTS
+
+
+@pytest.mark.parametrize('trimmer', ['clipkit', 'none'])
+def test_alignment_tracks(tmp_path, trimmer):
+    fixtures = tmp_path / 'families'
+    fixtures.mkdir()
+    sequences = (INTEGRATION / 'fixtures/OGwitch.fa').read_text().splitlines()[1::2]
+    for family, count in [('OGbackbone', 8), ('OGquery', 16), ('OGfallback', 8)]:
+        with (fixtures / f'{family}.fa').open('w') as fasta, (fixtures / f'{family}.map.link').open('w') as mapping:
+            for i in range(count):
+                species = f'S{i}'
+                sequence = sequences[i % len(sequences)]
+                if family == 'OGquery' and i == count - 1:
+                    sequence = sequence[:20]
+                fasta.write(f'>{species}_p\n{sequence}\n')
+                mapping.write(f'{species}_p\t{species}\n')
+    out = tmp_path / 'out'
+    args = ['-c', str(INTEGRATION / 'alignment.config'), '--fixtures', str(fixtures), '--msa_trimmer', trimmer]
+    invoke(tmp_path, 'alignments.nf', out, args)
+    for family in ('OGbackbone', 'OGquery', 'OGfallback'):
+        original = out / 'alignments/original'
+        suffix = 'famsa' if family == 'OGfallback' else 'emma'
+        aligned = (original / f'{family}_{suffix}.fa').read_text().splitlines()
+        expected = (fixtures / f'{family}.fa').read_text().splitlines()
+        assert sorted(x for x in aligned if x.startswith('>')) == sorted(x for x in expected if x.startswith('>'))
+        assert (original / f'species_protein_maps/{family}_map.link').read_bytes() == (fixtures / f'{family}.map.link').read_bytes()
+        assert (out / f'gene_family_trees/reconciliation_ready/{family}_reconciliation_ready.newick').stat().st_size
+    assert json.loads((original / 'OGquery_emma.json').read_text())['prefilter']['enabled']
+    repeated = invoke(tmp_path, 'alignments.nf', out, args)
+    assert 'Submitted process' not in repeated

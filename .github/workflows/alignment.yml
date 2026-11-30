@@ -1,0 +1,22 @@
+name: Protein family alignment
+on:
+  pull_request:
+    paths:
+      - 'docker/nt_magus_emma/**'
+      - 'modules/local/nt_magus_emma.nf'
+      - 'subworkflows/local/infer_gene_trees.nf'
+      - 'tests/integration/**'
+      - 'tests/test_alignment_container.py'
+      - '.github/workflows/alignment.yml'
+jobs:
+  integration:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: nf-core/setup-nextflow@v2
+        with:
+          version: '25.10.4'
+      - run: python -m pip install pytest
+      - run: python -m pytest -q tests/test_alignment_container.py
+        env:
+          RUN_DOCKER_TESTS: '1'
