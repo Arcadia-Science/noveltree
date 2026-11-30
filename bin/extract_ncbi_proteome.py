@@ -6,10 +6,10 @@ from pathlib import Path
 import re
 import shutil
 
-from filter_isoforms_gff3 import checksum
+from filter_isoforms_gff3 import checksum, expand_distributed
 
 
-def extract(directory, accession, protein_output, annotation_output, metadata_output):
+def extract(directory, accession, protein_output, annotation_output, metadata_output, annotation_override=None):
     if not re.fullmatch(r'GC[AF]_\d+(\.\d+)?', accession):
         raise ValueError(f'Invalid NCBI assembly accession: {accession}')
     root = directory / 'ncbi_dataset' / 'data'
@@ -23,18 +23,22 @@ def extract(directory, accession, protein_output, annotation_output, metadata_ou
     if not re.fullmatch(r'GC[AF]_\d+\.\d+', resolved):
         raise ValueError(f'Invalid resolved assembly accession: {resolved}')
     protein = root / resolved / 'protein.faa'
-    annotation = root / resolved / 'genomic.gff'
+    annotation = annotation_override or root / resolved / 'genomic.gff'
     has_protein = protein.is_file() and protein.stat().st_size > 0
     has_annotation = annotation.is_file() and annotation.stat().st_size > 0
     metadata = dict(requested_accession=accession, resolved_accession=resolved,
                     assembly_report=matches[0])
     if has_protein:
-        if not has_annotation:
+        if annotation_output and not has_annotation:
             raise ValueError(
                 f"NCBI supplied protein.faa for {resolved}, but its GFF3 annotation "
                 "(genomic.gff) is missing or empty. Isoform filtering requires a matching GFF3."
             )
-        shutil.copyfile(protein, protein_output)
+        if has_annotation:
+            metadata["expanded_accessions"] = expand_distributed(protein, annotation, protein_output)
+        else:
+            shutil.copyfile(protein, protein_output)
+        metadata["source_fasta_sha256"] = checksum(protein)
         metadata["protein_source"] = "distributed"
     else:
         from translate_gff_cds import translate
@@ -58,9 +62,12 @@ def extract(directory, accession, protein_output, annotation_output, metadata_ou
         except (ValueError, KeyError) as error:
             raise ValueError(f"{reason} Could not translate the annotated CDS: {error}") from error
         metadata.update(protein_source="translated_cds", genome_sha256=checksum(assemblies[0]))
-    metadata["annotation_sha256"] = checksum(annotation)
+    metadata["annotation_available"] = has_annotation
+    if has_annotation:
+        metadata["annotation_sha256"] = checksum(annotation)
     metadata["protein_sha256"] = checksum(protein_output)
-    shutil.copyfile(annotation, annotation_output)
+    if annotation_output:
+        shutil.copyfile(annotation, annotation_output)
     metadata_output.write_text(json.dumps(metadata, indent=2) + '\n')
 
 
@@ -68,7 +75,9 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--directory', type=Path, required=True)
     parser.add_argument('--accession', required=True)
-    for flag in ('protein-output', 'annotation-output', 'metadata-output'):
+    parser.add_argument('--annotation-output', type=Path)
+    parser.add_argument('--annotation-override', type=Path)
+    for flag in ('protein-output', 'metadata-output'):
         parser.add_argument('--' + flag, type=Path, required=True)
     try:
         extract(**vars(parser.parse_args()))

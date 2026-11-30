@@ -11,8 +11,9 @@ import csv
 import hashlib
 import json
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 import sys
-from urllib.parse import unquote
+from urllib.parse import quote, unquote
 
 from normalize_proteome_fasta import open_text
 
@@ -56,6 +57,31 @@ def parse_attributes(text):
     return attributes
 
 
+def cds_key(attributes, protein):
+    """NCBI repeats a CDS ID across segments and gives different loci distinct IDs."""
+    for field in ('ID', 'Parent'):
+        values = attributes.get(field, ())
+        if len(values) == 1:
+            return (protein, values[0])
+    return (protein, protein)
+
+
+def locus_names(keys):
+    loci = defaultdict(set)
+    for protein, locus in keys:
+        loci[protein].add(locus)
+    names = {}
+    for protein, members in loci.items():
+        for locus in members:
+            name = protein if len(members) == 1 else f"{protein}.locus.{quote(locus, safe='')}"
+            if name != protein and name in loci:
+                raise ValueError(f"Locus identifier collides with input protein ID: {name}")
+            names[protein, locus] = name
+    if len(set(names.values())) != len(names):
+        raise ValueError("Duplicate locus identifiers")
+    return names
+
+
 def protein_gene_mapping(path):
     features, cds, metadata = {}, [], []
     with open_text(path) as handle:
@@ -82,7 +108,7 @@ def protein_gene_mapping(path):
                     raise ValueError(f'Conflicting definitions for GFF3 feature {identifier}')
                 features[identifier] = feature
             if fields[2] == 'CDS':
-                cds.append((feature, proteins))
+                cds.append((feature, [cds_key(attributes, protein) for protein in proteins]))
 
     memo = {}
 
@@ -103,6 +129,10 @@ def protein_gene_mapping(path):
         memo[identifier] = gene_ids, genes
         return gene_ids, genes
 
+    names = locus_names(key for _, keys in cds for key in keys)
+    aliases = defaultdict(set)
+    for (protein, locus), name in names.items():
+        aliases[protein].add(name)
     mapping, problems = defaultdict(set), defaultdict(set)
     for feature, proteins in cds:
         if not proteins:
@@ -121,22 +151,64 @@ def protein_gene_mapping(path):
             else:
                 raise ValueError(f'Missing or conflicting gene ancestry: {sorted(gene_ids or genes)}')
             for protein in proteins:
-                mapping[protein].add(gene)
+                mapping[names[protein]].add(gene)
         except ValueError as error:
             for protein in proteins:
-                problems[protein].add(str(error))
-    return mapping, problems, metadata
+                problems[names[protein]].add(str(error))
+    return mapping, problems, metadata, aliases
+
+
+def locus_records(fasta, aliases):
+    for header, sequence in fasta_records(fasta):
+        accession = header.split()[0]
+        for i, protein in enumerate(sorted(aliases.get(accession, (accession,)))):
+            yield protein, accession, header, sequence, i == 0
+
+
+def check_copy_assignment(protein, accession, mapping, problems):
+    genes = mapping.get(protein, set())
+    if len(genes) > 1 or (protein != accession and
+                          (len(genes) != 1 or problems.get(protein))):
+        raise ValueError(f"Cannot resolve an unambiguous gene for {protein}")
+
+
+def expand_distributed(fasta, annotation, output):
+    """Retain isoforms and unpack sequence accessions explicitly reused by the annotation."""
+    mapping, problems, _, aliases = protein_gene_mapping(annotation)
+    expanded, seen = {}, set()
+    temp = None
+    try:
+        with NamedTemporaryFile(mode="w", dir=output.parent, delete=False) as handle:
+            temp = Path(handle.name)
+            for protein, accession, header, seq, _ in locus_records(fasta, aliases):
+                if protein in seen:
+                    raise ValueError(f"Duplicate FASTA or generated locus ID: {protein}")
+                seen.add(protein)
+                check_copy_assignment(protein, accession, mapping, problems)
+                if protein != accession:
+                    expanded.setdefault(accession, {})[protein] = next(iter(mapping[protein]))
+                    header = f"{protein} {header}"
+                handle.write(f">{header}\n{seq}\n")
+        temp.replace(output)
+    finally:
+        if temp is not None:
+            temp.unlink(missing_ok=True)
+    return expanded
 
 
 def filter_proteome(fasta, gff3, output, ledger, qc, species):
     paths = [fasta, gff3, output, ledger, qc]
     if len({path.resolve() for path in paths}) != len(paths):
         raise ValueError('Input and output paths must be distinct')
-    mapping, problems, metadata = protein_gene_mapping(gff3)
+    mapping, problems, metadata, aliases = protein_gene_mapping(gff3)
     annotation_sha256 = checksum(gff3)
     rows, best, seen, errors = [], {}, set(), []
-    for header, sequence in fasta_records(fasta):
-        protein = header.split()[0]
+    source_ids = {name: accession for accession, group in aliases.items() for name in group}
+
+    input_count = 0
+    for protein, accession, header, sequence, first in locus_records(fasta, aliases):
+        if first:
+            input_count += 1
         length = len(sequence[:-1] if sequence.endswith('*') else sequence)
         genes = mapping.get(protein, set())
         reasons = sorted(problems.get(protein, set()))
@@ -150,7 +222,9 @@ def filter_proteome(fasta, gff3, output, ledger, qc, species):
         if not length:
             reasons.append('empty_protein')
         gene = next(iter(genes)) if len(genes) == 1 else ''
-        row = dict(species=species, protein_id=protein, gene_id=gene, length=length,
+        row = dict(species=species, input_fasta_id=accession,
+                   source_protein_id=source_ids.get(protein, accession),
+                   protein_id=protein, gene_id=gene, length=length,
                    mapping_source=('NCBI_GeneID' if gene.startswith('GeneID:') else 'GFF3_gene_feature') if gene else 'unresolved',
                    annotation_sha256=annotation_sha256,
                    representative='', decision='', reason='; '.join(reasons))
@@ -169,26 +243,28 @@ def filter_proteome(fasta, gff3, output, ledger, qc, species):
         row['decision'] = 'retained' if row['protein_id'] == row['representative'] else 'removed_isoform'
         row['reason'] = 'longest_protein_then_lexical_id'
     with ledger.open('w', newline='') as handle:
-        writer = csv.DictWriter(handle, fieldnames=['species', 'protein_id', 'gene_id', 'length',
+        writer = csv.DictWriter(handle, fieldnames=['species', 'input_fasta_id', 'source_protein_id', 'protein_id', 'gene_id', 'length',
                                'representative', 'decision', 'reason', 'mapping_source', 'annotation_sha256'],
                                 delimiter='\t', lineterminator='\n')
         writer.writeheader()
         writer.writerows(rows)
     report = dict(species=species, status='failed' if errors else 'passed',
                   protein_sha256=checksum(fasta), annotation_sha256=annotation_sha256,
-                  annotation_metadata=metadata, input_proteins=len(rows), mapped_genes=len(best),
+                  annotation_metadata=metadata, input_proteins=input_count, locus_records=len(rows), mapped_genes=len(best),
                   retained=sum(row['decision'] == 'retained' for row in rows),
                   removed_isoforms=sum(row['decision'] == 'removed_isoform' for row in rows),
                   errors=errors)
     qc.write_text(json.dumps(report, indent=2) + '\n')
     if errors:
         raise ValueError(f'{len(errors)} mapping errors; see {ledger}: ' + '; '.join(errors[:10]))
-    assert report['input_proteins'] == report['retained'] + report['removed_isoforms']
+    assert report['locus_records'] == report['retained'] + report['removed_isoforms']
     assert report['retained'] == report['mapped_genes']
     selected = {protein for _, protein in best.values()}
     with output.open('w') as handle:
-        for header, sequence in fasta_records(fasta):
-            if header.split()[0] in selected:
+        for protein, accession, header, sequence, _ in locus_records(fasta, aliases):
+            if protein in selected:
+                if protein != accession:
+                    header = f"{protein} {header}"
                 handle.write(f'>{header}\n{sequence}\n')
     return report
 

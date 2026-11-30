@@ -197,3 +197,74 @@ def test_missing_protein_explains_fallback_failure(tmp_path, genome, gff, expect
         extract(tmp_path, "GCA_123", tmp_path / "out.fa", tmp_path / "out.gff", tmp_path / "meta")
     message = str(failure.value)
     assert all(part in message for part in ("GCA_123.1", "no nonempty protein.faa", *expected))
+
+
+@pytest.mark.parametrize("accession", ["WP_123456789.1", "shared-product"])
+def test_shared_accession_maps_to_two_loci_on_both_routes(tmp_path, accession):
+    from translate_gff_cds import translate
+    annotation = tmp_path / "features.gff"
+    annotation.write_text(
+        "chr\t.\tgene\t1\t9\t.\t+\t.\tID=g1\n"
+        "chr\t.\tgene\t10\t18\t.\t-\t.\tID=g2\n"
+        f"chr\t.\tCDS\t1\t9\t.\t+\t0\tID=c1;Parent=g1;protein_id={accession}\n"
+        f"chr\t.\tCDS\t10\t18\t.\t-\t0\tID=c2;Parent=g2;protein_id={accession}\n"
+    )
+    genome, translated, distributed = [tmp_path / p for p in ("genome", "translated", "published")]
+    genome.write_text(">chr\nATGAAATAATTATTTCAT\n")
+    distributed.write_text(f">{accession}\nMK\n")
+    translate(genome, annotation, translated)
+    for src in (distributed, translated):
+        out = tmp_path / "out"
+        report = filter_proteome(src, annotation, out, tmp_path / "ledger", tmp_path / "qc", "sp")
+        assert report["retained"] == report["mapped_genes"] == 2
+        assert out.read_text().count("\nMK\n") == 2
+        with (tmp_path / "ledger").open() as handle:
+            rows = list(csv.DictReader(handle, delimiter="\t"))
+        assert {row["source_protein_id"] for row in rows} == {accession}
+        assert {row["protein_id"] for row in rows} == {accession + ".locus.c1", accession + ".locus.c2"}
+    genome.write_text(">chr\nATGAAATAATTACCCCAT\n")
+    original = translated.read_bytes()
+    with pytest.raises(ValueError, match="translate to different proteins"):
+        translate(genome, annotation, translated)
+    assert translated.read_bytes() == original
+
+
+@pytest.mark.parametrize("strand,dna,ranges", [
+    ("+", "GTGAAATAA", "end_range=9,."),
+    ("-", "TTATTTCAC", "start_range=.,1"),
+])
+def test_three_prime_partial_cds_preserves_alternative_start(tmp_path, strand, dna, ranges):
+    from translate_gff_cds import translate
+    genome, annotation, output = [tmp_path / x for x in ("genome", "gff", "out")]
+    genome.write_text(f">chr\n{dna}\n")
+    annotation.write_text(f"chr\t.\tCDS\t1\t9\t.\t{strand}\t0\tID=c;transl_table=11;partial=true;{ranges}\n")
+    translate(genome, annotation, output)
+    assert output.read_text() == ">c\nMK\n"
+
+def test_extraction_preserves_isoforms_and_copies_before_optional_filtering(tmp_path):
+    from filter_isoforms_gff3 import fasta_records
+
+    root = tmp_path / "ncbi_dataset" / "data"
+    accession = "GCF_123.2"
+    assembly = root / accession
+    assembly.mkdir(parents=True)
+    (root / "assembly_data_report.jsonl").write_text(json.dumps({"accession": accession}) + "\n")
+    (assembly / "genomic.fna").write_text(">chr\nATGAAATAAATGAAATAAATGAAACCCTAA\n")
+    override = tmp_path / "override.gff3.gz"
+    with gzip.open(override, "wt") as handle:
+        for start, end, protein, gene in [(1, 9, "p", 1), (10, 18, "p", 2), (19, 30, "q", 1)]:
+            handle.write(f"chr\t.\tCDS\t{start}\t{end}\t.\t+\t0\t"
+                         f"ID=c{start};protein_id={protein};Dbxref=GeneID:{gene}\n")
+    published = assembly / "protein.faa"
+    published.write_text(">p\nMK\n>q\nMKP\n")
+    output, metadata = tmp_path / "proteins.fa", tmp_path / "metadata.json"
+    for route in ("distributed", "translated_cds"):
+        extract(tmp_path, accession, output, None, metadata, annotation_override=override)
+        assert json.loads(metadata.read_text())["protein_source"] == route
+        assert {h.split()[0]: s for h, s in fasta_records(output)} == {
+            "p.locus.c1": "MK", "p.locus.c10": "MK", "q": "MKP",
+        }
+        selected = tmp_path / "selected.fa"
+        filter_proteome(output, override, selected, tmp_path / "ledger", tmp_path / "qc", "sp")
+        assert {h.split()[0] for h, _ in fasta_records(selected)} == {"q", "p.locus.c10"}
+        published.unlink(missing_ok=True)

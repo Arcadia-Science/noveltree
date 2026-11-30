@@ -1,17 +1,23 @@
 """Recover proteins from NCBI genomic sequence and annotated coding features."""
 
 from collections import defaultdict
-from filter_isoforms_gff3 import parse_attributes
+from filter_isoforms_gff3 import (cds_key, check_copy_assignment, locus_names, open_text,
+                                 parse_attributes, protein_gene_mapping)
+from pathlib import Path
+from tempfile import NamedTemporaryFile
 
 
 def translate(assembly, annotation, output):
-    from Bio import SeqIO
-    from Bio.Data import CodonTable
-    from Bio.Seq import Seq
+    try:
+        from Bio import SeqIO
+        from Bio.Data import CodonTable
+        from Bio.Seq import Seq
+    except ImportError as error:
+        raise ValueError("CDS translation requires Biopython in the translation container") from error
 
     segments = defaultdict(list)
     excluded = {}
-    with annotation.open() as handle:
+    with open_text(annotation) as handle:
         for line in handle:
             if line.startswith("##FASTA"):
                 break
@@ -29,13 +35,14 @@ def translate(assembly, annotation, output):
                     f"CDS has no unambiguous identifier at {seqid}:{start}"
                 )
             (protein,) = identifiers
-            if any(
-                key in attrs
-                for key in ("pseudo", "pseudogene", "exception", "transl_except")
-            ):
-                excluded[protein] = "pseudogene or exceptional translation"
+            key = cds_key(attrs, protein)
+            reasons = [f"{tag}={','.join(attrs[tag])}"
+                       for tag in ("pseudo", "pseudogene", "exception", "transl_except")
+                       if tag in attrs]
+            if reasons:
+                excluded[key] = "; ".join(reasons)
                 continue
-            segments[protein].append(
+            segments[key].append(
                 (
                     seqid,
                     strand,
@@ -44,18 +51,28 @@ def translate(assembly, annotation, output):
                     int(phase),
                     int(attrs.get("transl_table", ("1",))[0]),
                     "partial" in attrs,
+                    ("start_range" if strand == "+" else "end_range") in attrs
+                    or ("partial" in attrs and "start_range" not in attrs and "end_range" not in attrs),
                 )
             )
+    names = locus_names(segments.keys() | excluded.keys())
+    mapping, problems, _, _ = protein_gene_mapping(annotation)
+    for key in segments.keys() - excluded.keys():
+        check_copy_assignment(names[key], key[0], mapping, problems)
     genome = SeqIO.index(str(assembly), "fasta")
+    shared_sequences = {}
     count = 0
+    temp = None
     try:
-        with output.open("w") as handle:
+        with NamedTemporaryFile(mode="w", dir=output.parent, delete=False) as handle:
+            temp = Path(handle.name)
             cached_id, seq = None, None
-            for protein, cds in sorted(
+            for key, cds in sorted(
                 segments.items(), key=lambda entry: entry[1][0][0]
             ):
-                if protein in excluded:
+                if key in excluded:
                     continue
+                protein = names[key]
                 seqid, strand, table = cds[0][0], cds[0][1], cds[0][5]
                 if strand not in ("+", "-") or any(
                     (r[0], r[1], r[5]) != (seqid, strand, table) for r in cds
@@ -68,10 +85,10 @@ def translate(assembly, annotation, output):
                     cached_id = seqid
                 length = 0
                 pieces = []
-                partial = any(row[-1] for row in cds)
-                for i, (_, _, start, end, phase, _, _) in enumerate(
-                    sorted(cds, key=lambda r: r[2], reverse=strand == "-")
-                ):
+                partial = any(row[-2] for row in cds)
+                cds.sort(key=lambda r: r[2], reverse=strand == "-")
+                complete_start = not cds[0][-1] and cds[0][4] == 0
+                for i, (_, _, start, end, phase, _, _, _) in enumerate(cds):
                     if not (1 <= start <= end <= len(seq)) or phase not in (0, 1, 2):
                         raise ValueError(f"Invalid coordinates or frame for {protein}")
                     piece = seq[start - 1 : end]
@@ -94,15 +111,22 @@ def translate(assembly, annotation, output):
                         f"Internal stop or empty translation for {protein}"
                     )
                 if (
-                    not partial
+                    complete_start
                     and str(dna[:3]).upper()
                     in CodonTable.unambiguous_dna_by_id[table].start_codons
                 ):
                     aa = "M" + aa[1:]
+                accession, _ = key
+                if protein != accession and shared_sequences.setdefault(accession, aa) != aa:
+                    raise ValueError(f"CDS features for {accession} translate to different proteins")
                 handle.write(f">{protein}\n{aa}\n")
                 count += 1
+        if not count:
+            raise ValueError("No translatable annotated CDS")
+        temp.replace(output)
     finally:
         genome.close()
-    if not count:
-        raise ValueError("No translatable annotated CDS")
-    return {"translated_proteins": count, "excluded_cds": excluded}
+        if temp is not None:
+            temp.unlink(missing_ok=True)
+    return {"translated_proteins": count,
+            "excluded_cds": {names[key]: reason for key, reason in excluded.items()}}
