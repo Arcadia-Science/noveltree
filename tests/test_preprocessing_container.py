@@ -57,7 +57,11 @@ def test_changed_annotation_stops_before_reusing_orthofinder(tmp_path):
     results = tmp_path / "results"
     invoke(tmp_path, "input_reuse.nf", results, args)
     assert list((results / "orthofinder/prep").rglob("SequenceIDs.txt"))
+    original_sheet = sheet.read_text()
     before = published_files(results)
+    proteins = proteins.rename(tmp_path / "relocated.faa")
+    annotation = annotation.rename(tmp_path / "relocated.gff3")
+    sheet.write_text(original_sheet.replace("input.faa", proteins.name).replace("input.gff3", annotation.name))
     invoke(tmp_path, "input_reuse.nf", results, args)
     assert published_files(results) == before
     annotation.write_text(annotation.read_text().replace("p2;Dbxref=GeneID:1", "p2;Dbxref=GeneID:2"))

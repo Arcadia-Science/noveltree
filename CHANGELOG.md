@@ -5,6 +5,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### Breaking change
+
+Finish in-flight analyses with the NovelTree revision that started them. This release requires a new `--outdir` for results created before the versioned input record was introduced, including when using `-resume`.
+
 ### Added
 - NCBI assembly inputs can supply annotated CDS translations when distributed proteins are unavailable. Shared protein accessions retain separate IDs for annotated loci.
 - Opt-in `arcadia_large` profile containing the OrthoFinder, SpeciesRax, bundle, ClipKIT, and large-family FastTree allocations validated on a 218-species plant dataset. Ordinary process resources remain aligned with the v2.0.0 release.

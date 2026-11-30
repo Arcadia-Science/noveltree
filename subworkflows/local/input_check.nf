@@ -16,7 +16,7 @@ workflow INPUT_CHECK {
     SAMPLESHEET_CHECK.out.csv
         .flatMap { csv ->
             def rows = csv.splitCsv(header: true, sep: ',', quote: '"')
-            def mismatch = checkInputSnapshot(csv, rows, file(params.outdir), params.preprocess, params.min_protein_length)
+            def mismatch = checkInputSnapshot(csv, rows, file(params.outdir), params.preprocess, params.min_protein_length, projectDir, workflow.commitId)
             if (mismatch) error mismatch
             rows
         }
