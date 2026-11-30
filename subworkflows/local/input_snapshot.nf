@@ -45,8 +45,7 @@ def checkInputSnapshot(csv, rows, out, preprocess, minLength, projectDir, commit
         sample.remove('annotation_gff3')
         sample
     }
-    // Bump preprocessing_version when the preparation rules can change proteins or IDs.
-    def identity = [version: 2, preprocessing_version: 1, preprocess: preprocess,
+    def identity = [preprocess: preprocess,
                     min_length: preprocess ? minLength : null, samples: samples]
     def digest = MessageDigest.getInstance('SHA-256').digest(JsonOutput.toJson(identity).getBytes('UTF-8')).encodeHex().toString()
     def info = out.resolve('pipeline_info')
@@ -60,21 +59,21 @@ def checkInputSnapshot(csv, rows, out, preprocess, minLength, projectDir, commit
         return "Existing NovelTree results have no input record. Use a new --outdir so the existing analysis stays intact."
     }
     if (previous && !Files.isRegularFile(receipt)) {
-        def saved = Files.newDirectoryStream(records, '*.json').withCloseable { it.toList() }
+        def saved = Files.newDirectoryStream(records).withCloseable { entries ->
+            entries.findAll { it.fileName.toString().endsWith('.json') }
+        }
         def reason = 'The input record differs'
         if (saved.size() == 1) {
             def prior = new JsonSlurper().parseText(saved.first().text)
             def old = prior.samples.collectEntries { [(it.species): it] }
-            if (prior.version != identity.version || prior.preprocessing_version != identity.preprocessing_version) {
-                reason = 'The input record or preprocessing implementation version changed'
-            } else if (old.keySet() != samples.species.toSet()) {
+            if (old.keySet() != samples.species.toSet()) {
                 reason = 'The set of species changed'
             } else {
                 def changed = samples.find { it != old[it.species] }
                 if (changed) {
                     def fields = changed.keySet().findAll { changed[it] != old[changed.species][it] }
                     reason = "Input changed for ${changed.species} (${fields.join(', ')})"
-                } else {
+                } else if (prior.preprocess != preprocess || prior.min_length != identity.min_length) {
                     reason = 'Proteome preprocessing settings changed'
                 }
             }
