@@ -24,20 +24,41 @@ def extract(directory, accession, protein_output, annotation_output, metadata_ou
         raise ValueError(f'Invalid resolved assembly accession: {resolved}')
     protein = root / resolved / 'protein.faa'
     annotation = root / resolved / 'genomic.gff'
-    if not annotation.is_file() or not annotation.stat().st_size:
-        raise ValueError(f'Missing/empty annotation package file: {annotation}')
+    has_protein = protein.is_file() and protein.stat().st_size > 0
+    has_annotation = annotation.is_file() and annotation.stat().st_size > 0
     metadata = dict(requested_accession=accession, resolved_accession=resolved,
-                    assembly_report=matches[0], annotation_sha256=checksum(annotation))
-    if protein.is_file() and protein.stat().st_size:
+                    assembly_report=matches[0])
+    if has_protein:
+        if not has_annotation:
+            raise ValueError(
+                f"NCBI supplied protein.faa for {resolved}, but its GFF3 annotation "
+                "(genomic.gff) is missing or empty. Isoform filtering requires a matching GFF3."
+            )
         shutil.copyfile(protein, protein_output)
         metadata["protein_source"] = "distributed"
     else:
         from translate_gff_cds import translate
-        assemblies = list((root / resolved).glob("*genomic.fna"))
+
+        reason = f"Could not obtain proteins for {resolved}. The NCBI package has no nonempty protein.faa."
+        assemblies = [p for p in (root / resolved).glob("*genomic.fna")
+                      if p.is_file() and p.stat().st_size > 0]
+        missing = []
+        if not has_annotation:
+            missing.append("GFF3 annotation (genomic.gff)")
+        if not assemblies:
+            missing.append("genome FASTA (*genomic.fna)")
+        if missing:
+            raise ValueError(f"{reason} Translation requires the following missing or empty files: "
+                             + " and ".join(missing) + ".")
         if len(assemblies) != 1:
-            raise ValueError(f"Expected one genomic FASTA for {resolved}, found {len(assemblies)}")
-        metadata.update(translate(assemblies[0], annotation, protein_output))
+            raise ValueError(f"{reason} Translation requires one genome FASTA, "
+                             f"but the package contains {len(assemblies)}.")
+        try:
+            metadata.update(translate(assemblies[0], annotation, protein_output))
+        except (ValueError, KeyError) as error:
+            raise ValueError(f"{reason} Could not translate the annotated CDS: {error}") from error
         metadata.update(protein_source="translated_cds", genome_sha256=checksum(assemblies[0]))
+    metadata["annotation_sha256"] = checksum(annotation)
     metadata["protein_sha256"] = checksum(protein_output)
     shutil.copyfile(annotation, annotation_output)
     metadata_output.write_text(json.dumps(metadata, indent=2) + '\n')

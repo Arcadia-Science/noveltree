@@ -95,7 +95,7 @@ def test_ncbi_pair_selection_and_missing_annotation(tmp_path):
     (root / "assembly_data_report.jsonl").write_text('{"accession":"GCF_123.2"}\n')
     (assembly / "protein.faa").write_text(">p\nAA\n")
     paths = (tmp_path / "p.fa", tmp_path / "g.gff", tmp_path / "meta.json")
-    with pytest.raises(ValueError, match="Missing/empty"):
+    with pytest.raises(ValueError, match=r"supplied protein.faa for GCF_123.2.*GFF3 annotation"):
         extract(tmp_path, "GCF_123", *paths)
     (assembly / "genomic.gff").write_text("##gff-version 3\n")
     extract(tmp_path, "GCF_123", *paths)
@@ -176,3 +176,24 @@ def test_missing_proteome_uses_cds_ids_and_records_source(tmp_path):
     extract(tmp_path, "GCF_123.2", protein, annotation, metadata)
     assert protein.read_text() == ">published\nMGT\n"
     assert json.loads(metadata.read_text())["protein_source"] == "distributed"
+
+@pytest.mark.parametrize(("genome", "gff", "expected"), [
+    (False, False, ("GFF3 annotation", "genome FASTA")),
+    (True, False, ("GFF3 annotation",)),
+    (False, True, ("genome FASTA",)),
+    (True, True, ("No translatable annotated CDS",)),
+])
+def test_missing_protein_explains_fallback_failure(tmp_path, genome, gff, expected):
+    root = tmp_path / "ncbi_dataset" / "data"
+    assembly = root / "GCA_123.1"
+    assembly.mkdir(parents=True)
+    (root / "assembly_data_report.jsonl").write_text('{"accession":"GCA_123.1"}\n')
+    (assembly / "protein.faa").touch()
+    if genome:
+        (assembly / "genomic.fna").write_text(">chr\nATGAAATAA\n")
+    if gff:
+        (assembly / "genomic.gff").write_text("##gff-version 3\n")
+    with pytest.raises(ValueError) as failure:
+        extract(tmp_path, "GCA_123", tmp_path / "out.fa", tmp_path / "out.gff", tmp_path / "meta")
+    message = str(failure.value)
+    assert all(part in message for part in ("GCA_123.1", "no nonempty protein.faa", *expected))
