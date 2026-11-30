@@ -9,7 +9,8 @@ process RENAME_FASTAS {
     maxRetries 0
     errorStrategy 'terminate'
 
-    storeDir "${params.outdir}/preprocessing/final_proteomes"
+    cache 'deep'
+    publishDir "${params.outdir}/preprocessing/final_proteomes", mode: params.publish_dir_mode, overwrite: true
 
     input:
     tuple val(meta), path(fasta)
