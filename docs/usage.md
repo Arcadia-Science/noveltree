@@ -443,7 +443,7 @@ Initial task requests for the default alignment route:
 | 5,001–19,999 | NT-MAGUS-EMMA | 8 | 30 GiB | 12 h |
 | ≥20,000 | NT-MAGUS-EMMA | 16 | 60 GiB | 48 h |
 
-For faster turnaround, a Nextflow configuration can override CPUs for `NT_MAGUS_EMMA`. A four-vCPU task requests 10 GiB. The same global resource caps apply to all tiers.
+For faster turnaround, a Nextflow configuration can override CPUs for `NT_MAGUS_EMMA`. Four workers request at least 10 GiB. Lowering the CPU count preserves the family’s memory allowance, subject to `--max_memory`.
 
 If primary alignment fails in default or adaptive mode, NovelTree sends the original proteins and species map to FAMSA. Use a fresh `--outdir` when changing alignment strategies because downstream trees may already exist.
 
