@@ -1,0 +1,59 @@
+"""Test the tree stage with existing family alignments and real container binaries."""
+import re
+
+import pytest
+from container_helpers import CONTAINER_TESTS, INTEGRATION, invoke
+
+pytestmark = CONTAINER_TESTS
+
+
+@pytest.mark.parametrize('search', ['fast', 'adaptive'])
+def test_supported_gene_trees_and_fallback(tmp_path, search):
+    fixtures = tmp_path / 'families'
+    fixtures.mkdir()
+    out = tmp_path / 'out'
+    stored = out / 'alignments/original'
+    maps = stored / 'species_protein_maps'
+    maps.mkdir(parents=True)
+    alignment = (INTEGRATION / 'fixtures/OGwitch.fa').read_text()
+    names = [line[1:] for line in alignment.splitlines() if line.startswith('>')]
+    mapping = ''.join(f"{name}\t{name.split('_')[0]}\n" for name in names)
+    families = ['OGbackbone', 'Size201', 'Size50001', 'OGfailure']
+    if search == 'fast':
+        families.append('OGtimeout')
+    for family in families:
+        (fixtures / f'{family}.fa').write_text(alignment)
+        (stored / f'{family}_famsa.fa').write_text(alignment)
+        (fixtures / f'{family}.map.link').write_text(mapping)
+        (maps / f'{family}_map.link').write_text(mapping)
+
+    args = ['-c', str(INTEGRATION / 'gene_trees.config'), '--fixtures', str(fixtures), '--tree_search', search]
+    invoke(tmp_path, 'alignments.nf', out, args)
+    trees = out / 'gene_family_trees'
+    for family in families:
+        prefix = f'{family}_famsa'
+        direct_fasttree = search == 'adaptive' and family == 'Size50001'
+        failed = family in ('OGfailure', 'OGtimeout')
+        method = 'ft' if direct_fasttree or failed else 'iqt'
+        original = (trees / 'original' / f'{prefix}_{method}.newick').read_text()
+        ready = (trees / 'reconciliation_ready' / f'{family}_reconciliation_ready.newick').read_text()
+        for tree in [original, ready]:
+            assert sorted(re.findall(r'([A-H]_p):', tree)) == sorted(names)
+        report = trees / 'original/reports' / f'{prefix}_iqt.iqtree'
+        if method == 'iqt':
+            supports = re.findall(r'\)([\d.]+)/([\d.]+):', original)
+            assert len(supports) == len(names) - 3
+            assert all(0 <= float(a) <= 100 and 0 <= float(b) <= 1 for a, b in supports)
+            assert 'SH-aLRT support (%) / aBayes support' in report.read_text()
+            assert '/' not in ready
+        else:
+            assert not report.exists()
+        event = trees / 'fallback_events' / f'{family}.tsv'
+        assert event.exists() == failed
+        if family == 'OGfailure':
+            assert 'exit 42' in event.read_text()
+    scripts = [p.read_text() for p in (tmp_path / 'work').glob('*/*/.command.sh')]
+    for family in ('OGbackbone', 'Size201'):
+        script, = [s for s in scripts if 'iqtree3 ' in s and f"-s '{family}_famsa.fa'" in s]
+        assert ('--fast' in script) == (search == 'fast' or family == 'Size201')
+    assert 'Submitted process' not in invoke(tmp_path, 'alignments.nf', out, args)
