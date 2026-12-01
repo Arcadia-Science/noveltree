@@ -138,6 +138,12 @@
                     "description": "If IQ-TREE search fails, infer the topology with FastTree and estimate SH-aLRT and aBayes with IQ-TREE on that fixed topology.",
                     "fa_icon": "fas fa-redo"
                 },
+                "treerecs_support": {
+                    "type": "string",
+                    "default": "abayes",
+                    "enum": ["abayes", "sh-alrt"],
+                    "description": "Support supplied to Treerecs: aBayes at 0.85 or SH-aLRT at 80 percent for both starting-tree methods."
+                },
                 "tree_search": {
                     "type": "string",
                     "enum": ["fast", "full", "adaptive"],

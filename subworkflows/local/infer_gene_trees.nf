@@ -218,6 +218,7 @@ workflow INFER_GENE_TREES {
     emit:
     fallback_rows
     phylogeny = PREPARE_RECONCILIATION_TREE.out.tree
+    treerecs_input = PREPARE_RECONCILIATION_TREE.out.treerecs
     original_phylogeny = raw_phylogeny
     reconciliation_qc = PREPARE_RECONCILIATION_TREE.out.qc
     map_link

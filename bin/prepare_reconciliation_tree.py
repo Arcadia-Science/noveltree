@@ -3,6 +3,7 @@
 
 import argparse
 import csv
+from decimal import Decimal, InvalidOperation
 from collections import Counter
 from pathlib import Path
 
@@ -21,6 +22,8 @@ def parse_args():
     parser.add_argument("--alignment", required=True, type=Path)
     parser.add_argument("--mapping", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
+    parser.add_argument("--treerecs-tree", type=Path)
+    parser.add_argument("--treerecs-support", choices=["abayes", "sh-alrt"], default="abayes")
     parser.add_argument("--qc", required=True, type=Path)
     parser.add_argument("--min-branch-length", type=float, default=1e-6)
     parser.add_argument("--max-branch-length", type=float, default=100.0)
@@ -93,6 +96,23 @@ def prepare(args):
                 f"{args.orthogroup} tree/{name} leaf mismatch: "
                 f"missing={missing[:10]}, extra={extra[:10]}"
             )
+
+    if getattr(args, "treerecs_tree", None):
+        # Treerecs reads one support in percent per unrooted internal edge.
+        for node in walk(tree):
+            if node is tree or not node["children"]:
+                continue
+            try:
+                alrt, abayes = map(Decimal, node["label"].split("/"))
+                if not (0 <= alrt <= 100 and 0 <= abayes <= 1):
+                    raise ValueError("support outside its expected range")
+            except (ValueError, InvalidOperation) as error:
+                raise ValueError(f"{args.orthogroup}: invalid IQ-TREE support {node['label']!r}") from error
+            value = 100 * abayes if args.treerecs_support == "abayes" else alrt
+            node["label"] = format(value, "f")
+        args.treerecs_tree.write_text(to_newick(tree) + ";\n")
+        # The legacy GeneRax copy is prepared separately from the original labels.
+        tree = parse_newick(newick)
 
     nonbinary = [
         len(node["children"])

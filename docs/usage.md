@@ -266,6 +266,7 @@ Alternatively, you can use the test dataset provided by Arcadia Science [here](h
 | Parameter | Default | Description |
 |-----------|---------|-------------|
 | `tree_method` | `"iqtree"` | Tree inference method. Options: `iqtree`, `fasttree`. IQ-TREE failures fall back to FastTree on the same cleaned alignment by default |
+| `treerecs_support` | `"abayes"` | Support field for the Treerecs input tree. Use aBayes at 0.85 (Treerecs `-t 85`) or `sh-alrt` at 80% (`-t 80`) for either starting-tree method. |
 | `tree_search` | `"fast"` | IQ-TREE 3 search. `fast` uses `--fast` at every size; `full` uses the standard search. `adaptive` uses standard search through 200 input proteins, then fast search through the configured ceiling. |
 | `tree_iqtree_max` | `50000` | Adaptive search only: larger families go directly to FastTree. |
 | `tree_model` | `"LG+F+G4"` | Amino acid substitution model for phylogenetic inference |

@@ -51,6 +51,7 @@ unchanged. Normal Nextflow task caching and the stable published outputs support
 
 **7.** `gene_family_trees/`: Gene family trees organized by processing stage.
 
+- `reconciliation_ready/*_treerecs_{metric}_t{cutoff}.newick`: the scored topology with one support per internal branch on the 0–100 scale. The filename gives the Treerecs threshold. Low-support branches, including seeded resolutions of FastTree multifurcations, remain available for Treerecs to contract. GeneRax uses its separate reconciliation-ready copy.
 - `original/`: Gene family trees with IQ-TREE branch lengths and supports. Files are named `{alignment_prefix}_{method}.newick` where method is `ft` (FastTree) or `iqt` (IQ-TREE), and the alignment prefix encodes the aligner and trimmer used (e.g., `OG0000001_witch_clipkit_iqt.newick`).
   IQ-TREE 3 writes paired internal branch labels as `SH-aLRT/aBayes` (percent and probability, respectively). The matching IQ-TREE report in `original/reports/` records the support definitions and fitted model. Reconciliation receives a binary copy with the paired labels removed. For a FastTree topology, `*_ft.newick` contains the IQ-TREE estimates and `reports/*_ft.iqtree` records the fit. The untouched FastTree output and its seeded binary refinement are in `original/fasttree_native/`. The scored tree retains any added branches with their measured support. A failed IQ-TREE task writes its attempt and exit status under `gene_family_trees/fallback_events/`; an intentional adaptive size cutoff does not create a failure record.
 

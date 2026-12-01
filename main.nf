@@ -53,6 +53,9 @@ if ((params.speciesrax_max_mean_copies as double) < 1.0 ||
 if ((params.speciesrax_bundle_size as int) < 1) {
     exit 1, '--speciesrax_bundle_size must be at least 1'
 }
+if (!(params.treerecs_support in ['abayes', 'sh-alrt'])) {
+    exit 1, '--treerecs_support must be abayes or sh-alrt'
+}
 if (params.tree_method == 'iqtree' && !(params.tree_search in ['fast', 'full', 'adaptive'])) {
     exit 1, '--tree_search must be fast, full, or adaptive'
 }

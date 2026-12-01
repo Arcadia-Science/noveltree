@@ -45,6 +45,10 @@ def test_supported_gene_trees_and_fallback(tmp_path, search):
         (maps / f'{family}_map.link').write_text(mapping)
 
     args = ['-c', str(INTEGRATION / 'gene_trees.config'), '--fixtures', str(fixtures), '--tree_search', search]
+    metric = 'sh-alrt' if search == 'adaptive' else 'abayes'
+    cutoff = 80 if metric == 'sh-alrt' else 85
+    if metric == 'sh-alrt':
+        args.extend(['--treerecs_support', metric])
     invoke(tmp_path, 'alignments.nf', out, args)
     trees = out / 'gene_family_trees'
     for family in families:
@@ -61,6 +65,11 @@ def test_supported_gene_trees_and_fallback(tmp_path, search):
         assert len(supports) == len(names) - 3
         assert all(0 <= float(a) <= 100 and 0 <= float(b) <= 1 for a, b in supports)
         assert 'SH-aLRT support (%) / aBayes support' in report.read_text()
+        selected = (trees / 'reconciliation_ready' / f'{family}_treerecs_{metric}_t{cutoff}.newick').read_text()
+        assert internal_splits(selected) == internal_splits(original)
+        observed = [float(x) for x in re.findall(r'\)([\d.]+):', selected)]
+        expected = [float(sh) if metric == 'sh-alrt' else 100 * float(ab) for sh, ab in supports]
+        assert observed == pytest.approx(expected)
         assert '/' not in ready
         if method == 'ft':
             native = trees / 'original/fasttree_native' / f'{prefix}_ft.newick'
