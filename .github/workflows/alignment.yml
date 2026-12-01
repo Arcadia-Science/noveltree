@@ -6,6 +6,9 @@ on:
       - 'modules/local/nt_magus_emma.nf'
       - 'bin/prepare_emma_alignment.py'
       - 'conf/modules.config'
+      - 'conf/simplified.config'
+      - 'nextflow.config'
+      - 'modules/local/mafft_tier1.nf'
       - 'subworkflows/local/infer_gene_trees.nf'
       - 'tests/integration/**'
       - 'tests/test_alignment_container.py'
@@ -18,6 +21,7 @@ jobs:
       - uses: nf-core/setup-nextflow@v2
         with:
           version: '25.10.4'
+      - run: docker build -t arcadiascience/nt_magus_emma:1.0.2 docker/nt_magus_emma
       - run: python -m pip install pytest
       - run: python -m pytest -q tests/test_alignment_container.py
         env:

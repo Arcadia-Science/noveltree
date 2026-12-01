@@ -219,7 +219,7 @@
                 },
                 "nt_magus_emma_container": {
                     "type": "string",
-                    "default": "arcadiascience/nt_magus_emma:1.0.1@sha256:4cfd98e09d5057ebcca638dec2d6fcc748fd53105080d4040a5899a4c9d2fd0e",
+                    "default": "arcadiascience/nt_magus_emma:1.0.2",
                     "description": "Container for the NovelTree MAGUS–EMMA alignment workflow."
                 },
                 "align_tier1_max": {

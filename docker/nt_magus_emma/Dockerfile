@@ -24,6 +24,12 @@ RUN wget -q "https://raw.githubusercontent.com/morgannprice/fasttree/${FASTTREE_
  && gcc -DUSE_DOUBLE -DOPENMP -fopenmp -O3 -finline-functions -funroll-loops -o /usr/local/bin/FastTreeMP /tmp/FastTree.c -lm \
  && rm /tmp/FastTree.c && FastTreeMP -expert 2>&1 | head -1
 
+# MAFFT 7.490, the version EMMA expects. EMMA's bundled wrapper hard-codes a path on its author's machine, and EMMA prefers a
+# MAFFT on PATH, so a proper install is required for query addition (and for the 1-3 sequence L-INS-i route).
+RUN cd /tmp && wget -q https://mafft.cbrc.jp/alignment/software/mafft-7.490-without-extensions-src.tgz -O mafft.tgz \
+ && tar xzf mafft.tgz && cd mafft-7.490-without-extensions/core && make -s clean && make -s -j4 && make -s install \
+ && cd /tmp && rm -rf mafft.tgz mafft-7.490-without-extensions && mafft --version
+
 # EMMA at a fixed commit
 RUN git clone -q https://github.com/c5shen/EMMA /opt/EMMA && cd /opt/EMMA && git checkout -q "$EMMA_COMMIT" \
  && python3 -m pip install --no-cache-dir 'DendroPy>=4.4.0,<4.6.0' 'numpy<2' scipy psutil tqdm configparser
