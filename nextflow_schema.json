@@ -104,7 +104,7 @@
                 "aligner": {
                     "type": "string",
                     "default": "auto",
-                    "description": "Alignment method. Auto uses MAFFT through 200 proteins and NT-MAGUS-EMMA above that. Select nt-magus-emma to run it at every size. Adaptive mode uses MAFFT through 200 proteins, NT-MAGUS-EMMA through 50,000, then FAMSA. 'mafft', 'witch', and 'famsa' use a single aligner for all families.",
+                    "description": "Alignment method. Auto uses MAFFT through 200 proteins, NT-MAGUS-EMMA through 50,000, then FAMSA. Select nt-magus-emma to run it at every size. Adaptive mode uses MAFFT through 200 proteins, NT-MAGUS-EMMA through 50,000, then FAMSA. 'mafft', 'witch', and 'famsa' use a single aligner for all families.",
                     "enum": ["auto", "nt-magus-emma", "adaptive", "mafft", "witch", "famsa"]
                 },
                 "msa_trimmer": {
@@ -140,15 +140,15 @@
                 },
                 "tree_search": {
                     "type": "string",
-                    "enum": ["fast", "full", "adaptive"],
-                    "default": "fast",
-                    "description": "IQ-TREE 3 search strategy. Adaptive uses full search through 200 proteins, fast search up to tree_iqtree_max, then FastTree."
+                    "enum": ["auto", "fast", "full", "adaptive"],
+                    "default": "auto",
+                    "description": "Auto uses fast search through tree_iqtree_max and FastTree above. Fast and full use IQ-TREE at every size. Adaptive uses full search through 200 proteins, fast search up to tree_iqtree_max, then FastTree."
                 },
                 "tree_iqtree_max": {
                     "type": "integer",
                     "default": 50000,
                     "minimum": 3,
-                    "description": "Maximum sequences for IQ-TREE inference in adaptive search mode. Larger families are sent directly to FastTree."
+                    "description": "Maximum sequences for IQ-TREE inference in auto and adaptive search modes. Larger families are sent directly to FastTree."
                 },
                 "fasttree_large_family_min_sequences": {
                     "type": "integer",
@@ -236,7 +236,7 @@
                 "align_tier2_max": {
                     "type": "integer",
                     "default": 50000,
-                    "description": "Maximum sequences for tier-2 NT-MAGUS-EMMA alignment. In adaptive mode, families above this use FAMSA."
+                    "description": "Maximum sequences for tier-2 NT-MAGUS-EMMA alignment. In auto and adaptive mode, families above this use FAMSA."
                 },
                 "test_run": {
                     "type": "boolean",

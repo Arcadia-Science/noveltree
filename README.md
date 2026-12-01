@@ -67,7 +67,7 @@ NovelTree supports three workflow modes to accommodate different use cases and c
 | Feature                      |   Full   | Simplified | Zoogle   |
 | ---------------------------- | :------: | :--------: | :------: |
 | BUSCO quality assessment     |    ✓     |     ✗      |    ✗     |
-| Default aligner              | MAFFT → NT-MAGUS-EMMA | MAFFT → NT-MAGUS-EMMA | MAFFT → NT-MAGUS-EMMA |
+| Default aligner              | MAFFT → NT-MAGUS-EMMA → FAMSA | MAFFT → NT-MAGUS-EMMA → FAMSA | MAFFT → NT-MAGUS-EMMA → FAMSA |
 | Per-family GeneRax           |    ✓     |     ✗      |    ✗     |
 | Per-species GeneRax          |    ✓     |     ✓      |    ✓     |
 | GeneRax strategy             |   SPR    |    EVAL    |   EVAL   |
@@ -76,7 +76,7 @@ NovelTree supports three workflow modes to accommodate different use cases and c
 | Time-calibrated species tree |    ✗     |     ✗      |    ✓     |
 | Phylo-dist analysis          |    ✗     |     ✗      |    ✓     |
 
-_Adaptive mode routes families through MAFFT (≤200 seqs), NT-MAGUS-EMMA (201–50,000), and FAMSA (>50,000)._
+_Default and adaptive alignment modes route families through MAFFT (≤200 seqs), NT-MAGUS-EMMA (201–50,000), and FAMSA (>50,000)._
 
 **Which mode should I use?** Use **simplified** mode (the default) for most analyses. Use **full** for smaller datasets (≤30 species) where you want additional analyses (BUSCO, per-family GeneRax). Use **zoogle** when you need physicochemical distance analysis for organism prioritization.
 
@@ -204,8 +204,8 @@ The `bin/zoogle/` directory contains code vendored from the [2024-organismal-sel
 ## How it works
 
 1. **Orthology inference** — OrthoFinder normalizes sequence similarity scores and clusters proteins into gene families via MCL. An optional test step selects the best MCL inflation parameter using InterPro domain coherence (COGEQC).
-2. **Alignment & trimming** — MAFFT L-INS-i through 200 proteins, then NT-MAGUS-EMMA with FAMSA fallback, trimmed with ClipKIT.
-3. **Tree inference** — Gene family trees via IQ-TREE 3 fast search with SH-aLRT and aBayes branch support. Failed families fall back to FastTree. Species tree via SpeciesRax (and optionally Asteroid).
+2. **Alignment & trimming** — MAFFT L-INS-i through 200 proteins, then NT-MAGUS-EMMA through 50,000. Larger families go directly to FAMSA. FAMSA also handles failed primary alignments. ClipKIT trims the resulting alignments.
+3. **Tree inference** — Gene family trees via IQ-TREE 3 fast search with SH-aLRT and aBayes branch support. Families above 50,000 proteins go directly to FastTree, which also handles failed IQ-TREE runs. Species tree via SpeciesRax (and optionally Asteroid).
 4. **Reconciliation** — GeneRax reconciles gene/species trees, estimating duplication and loss rates. Ortholog/paralog relationships and HOGs are parsed from reconciliation output.
 5. **Phylogenetic profiles** — Species × gene-family matrices of duplication, loss, and speciation events per species-tree node per gene family.
 6. **Zoogle analyses** _(zoogle mode)_ — Physicochemical protein properties, time-calibrated trees, and phylogenetically-corrected protein distances for organism prioritization.
@@ -311,12 +311,9 @@ flowchart TD
 flowchart TD
     FAS["Gene Family FASTAs"] --> MODE{"Aligner?"}
 
-    MODE -->|adaptive| BRANCH{"Family size?"}
-    BRANCH -->|"≤200 seqs"| MAFFT["MAFFT<br/>(E-INS-i / L-INS-i)"]
-    MODE -->|default| AUTO{"Family size?"}
-    AUTO -->|"≤200"| MAFFT
-    AUTO -->|">200"| NT["NT-MAGUS-EMMA"]
-    BRANCH -->|"201–50,000"| NT
+    MODE -->|"default or adaptive"| BRANCH{"Family size?"}
+    BRANCH -->|"≤200 seqs"| MAFFT["MAFFT<br/>(L-INS-i by default)"]
+    BRANCH -->|"201–50,000"| NT["NT-MAGUS-EMMA"]
     BRANCH -->|">50,000"| FAMSA["FAMSA"]
     MAFFT -.->|failure| FAMSA_FB["FAMSA<br/>(fallback)"]
     NT -.->|failure| FAMSA_FB
@@ -340,7 +337,7 @@ flowchart TD
     CLEAN --> TREEQ{"Tree method?"}
     TREEQ -->|"default: IQ-TREE"| IQTREE["IQ-TREE 3 fast search<br/>SH-aLRT / aBayes"]
     IQTREE -.->|failure| FT_FB["FastTree<br/>(fallback)"]
-    TREEQ -->|"explicit FastTree or above adaptive ceiling"| FT["FastTree"]
+    TREEQ -->|"explicit FastTree or above size ceiling"| FT["FastTree"]
     IQTREE --> TREES["Gene Family Trees"]
     FT_FB --> TREES
     FT --> TREES

@@ -7,7 +7,7 @@ from container_helpers import CONTAINER_TESTS, INTEGRATION, invoke
 pytestmark = CONTAINER_TESTS
 
 
-@pytest.mark.parametrize('search', ['fast', 'adaptive'])
+@pytest.mark.parametrize('search', ['auto', 'fast', 'adaptive'])
 def test_supported_gene_trees_and_fallback(tmp_path, search):
     fixtures = tmp_path / 'families'
     fixtures.mkdir()
@@ -18,8 +18,8 @@ def test_supported_gene_trees_and_fallback(tmp_path, search):
     alignment = (INTEGRATION / 'fixtures/OGwitch.fa').read_text()
     names = [line[1:] for line in alignment.splitlines() if line.startswith('>')]
     mapping = ''.join(f"{name}\t{name.split('_')[0]}\n" for name in names)
-    families = ['OGbackbone', 'Size201', 'Size50001', 'OGfailure']
-    if search == 'fast':
+    families = ['OGbackbone', 'Size201', 'Size50000', 'Size50001', 'OGfailure']
+    if search == 'auto':
         families.append('OGtimeout')
     for family in families:
         (fixtures / f'{family}.fa').write_text(alignment)
@@ -32,7 +32,7 @@ def test_supported_gene_trees_and_fallback(tmp_path, search):
     trees = out / 'gene_family_trees'
     for family in families:
         prefix = f'{family}_famsa'
-        direct_fasttree = search == 'adaptive' and family == 'Size50001'
+        direct_fasttree = search != 'fast' and family == 'Size50001'
         failed = family in ('OGfailure', 'OGtimeout')
         method = 'ft' if direct_fasttree or failed else 'iqt'
         original = (trees / 'original' / f'{prefix}_{method}.newick').read_text()
@@ -50,10 +50,12 @@ def test_supported_gene_trees_and_fallback(tmp_path, search):
             assert not report.exists()
         event = trees / 'fallback_events' / f'{family}.tsv'
         assert event.exists() == failed
+        if family == 'OGtimeout':
+            assert '2147483647' not in event.read_text()
         if family == 'OGfailure':
             assert 'exit 42' in event.read_text()
     scripts = [p.read_text() for p in (tmp_path / 'work').glob('*/*/.command.sh')]
     for family in ('OGbackbone', 'Size201'):
         script, = [s for s in scripts if 'iqtree3 ' in s and f"-s '{family}_famsa.fa'" in s]
-        assert ('--fast' in script) == (search == 'fast' or family == 'Size201')
+        assert ('--fast' in script) == (search != 'adaptive' or family == 'Size201')
     assert 'Submitted process' not in invoke(tmp_path, 'alignments.nf', out, args)

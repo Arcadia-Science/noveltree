@@ -47,7 +47,7 @@ workflow INFER_GENE_TREES {
         // Branch into tiers based on sequence count (meta.n_seq set in main.nf)
         fas.branch {
             tier1: params.aligner != 'nt-magus-emma' && it[0].n_seq <= params.align_tier1_max
-            tier2: params.aligner != 'adaptive' || it[0].n_seq <= params.align_tier2_max
+            tier2: params.aligner == 'nt-magus-emma' || it[0].n_seq <= params.align_tier2_max
             tier3: true
         }.set { tiered }
 
@@ -150,44 +150,39 @@ workflow INFER_GENE_TREES {
         // Direct very large families to FastTree instead of first waiting for
         // an expensive IQ-TREE failure or timeout.
         cleaned_msas.branch { meta, aln ->
-            iqtree: params.tree_search != 'adaptive' || (meta.n_seq as int) <= (params.tree_iqtree_max as int)
+            iqtree: params.tree_search in ['fast', 'full'] || (meta.n_seq as int) <= (params.tree_iqtree_max as int)
             fasttree: true
         }.set { tree_tiered }
 
         FASTTREE_TIER2(tree_tiered.fasttree, params.tree_model)
 
+        // Only successful IQ-TREE tasks publish their tree and support report.
+        // Previously selected FastTree results can also be reused without a rerun.
+        def store = "${params.outdir}/gene_family_trees/original"
+        tree_tiered.iqtree.branch { meta, aln ->
+            has_ft: params.iqtree_fasttree_fallback && file("${store}/${aln.baseName}_ft.newick").exists()
+            has_iqtree: file("${store}/${aln.baseName}_iqt.newick").exists() &&
+                        file("${store}/reports/${aln.baseName}_iqt.iqtree").exists()
+            needs_iqtree: true
+        }.set { routed }
+        cached_iqtree = routed.has_iqtree.map { meta, aln ->
+            tuple(meta, file("${store}/${aln.baseName}_iqt.newick"))
+        }
+        TREES(routed.needs_iqtree, params.tree_model)
+        raw_phylogeny = TREES.out.phylogeny.mix(cached_iqtree, FASTTREE_TIER2.out.phylogeny)
+
         if (params.iqtree_fasttree_fallback) {
-            // ── storeDir-aware pre-filter ──────────────────────────────
-            // On resume, OGs that previously fell back to FastTree have only
-            // a _ft.newick in storeDir — no _iqt.newick. Send those OGs
-            // straight to FASTTREE_FALLBACK, which hits storeDir immediately.
-            def store = "${params.outdir}/gene_family_trees/original"
-            tree_tiered.iqtree.branch { meta, aln ->
-                has_ft: file("${store}/${aln.baseName}_ft.newick").exists()
-                needs_iqtree: true
-            }.set { routed }
-
-            // Run IQ-TREE only on OGs that do not already have a FastTree result.
-            TREES(routed.needs_iqtree, params.tree_model)
-
             // Detect vanished OGs: present in IQ-TREE input but absent from output.
             tree_produced = TREES.out.phylogeny.map { meta, tree -> [meta.og, true] }
             newly_failed = routed.needs_iqtree
-                .map { meta, aln -> [meta.og, true] }
+                .map { meta, aln -> [meta.og, meta, aln] }
                 .join(tree_produced, remainder: true)
-                .filter { it[2] == null }
-                .map { it[0] }
-                .join(routed.needs_iqtree.map { meta, aln -> [meta.og, meta, aln] })
-                .map { og, meta, aln -> [meta, aln] }
+                .filter { og, meta, aln, succeeded -> succeeded == null }
+                .map { og, meta, aln, succeeded -> tuple(meta, aln) }
 
             FASTTREE_FALLBACK(newly_failed.mix(routed.has_ft), params.tree_model)
 
-            raw_phylogeny = TREES.out.phylogeny
-                .mix(FASTTREE_FALLBACK.out.phylogeny)
-                .mix(FASTTREE_TIER2.out.phylogeny)
-        } else {
-            TREES(tree_tiered.iqtree, params.tree_model)
-            raw_phylogeny = TREES.out.phylogeny.mix(FASTTREE_TIER2.out.phylogeny)
+            raw_phylogeny = raw_phylogeny.mix(FASTTREE_FALLBACK.out.phylogeny)
         }
     } else {
         // FastTree selected globally: run it on every family.

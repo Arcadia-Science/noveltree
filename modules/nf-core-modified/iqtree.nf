@@ -16,7 +16,6 @@ process IQTREE {
 
     container 'quay.io/biocontainers/iqtree:3.1.4--h8471819_0@sha256:6e5792be5219238604dcf8b7b8ba6677c49b7764e410475dd00cbc691594fc63'
 
-    storeDir "${params.outdir}/gene_family_trees/original"
 
     input:
     tuple val(meta), file(alignment)
