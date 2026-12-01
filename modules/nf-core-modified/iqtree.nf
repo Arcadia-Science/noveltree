@@ -1,10 +1,4 @@
 process IQTREE {
-    // Modified from nf-core to:
-    // 1) remove constant sites specification (not applicable to workflow)
-    // 2) parameterize tree-model specification
-    // 3) correctly handle "task.memory" specification for memory handling by iqtree
-    // 4) update the Docker container to use iqtree v2.2.0.5
-    // 6) input/output files in appropriate tuple format
     tag "${meta.og}"
 
     cpus { Math.min( 12, params.max_cpus as int ) }
@@ -20,7 +14,7 @@ process IQTREE {
         requested.compareTo(max_mem) > 0 ? max_mem : requested
     }
 
-    container 'arcadiascience/iqtree_2.2.0.5:1.0.0'
+    container 'quay.io/biocontainers/iqtree:3.1.4--h8471819_0@sha256:6e5792be5219238604dcf8b7b8ba6677c49b7764e410475dd00cbc691594fc63'
 
     storeDir "${params.outdir}/gene_family_trees/original"
 
@@ -30,32 +24,28 @@ process IQTREE {
 
     output:
     tuple val(meta), path("${alignment.baseName}_iqt.newick") , emit: phylogeny
+    path("reports/${alignment.baseName}_iqt.iqtree"), emit: reports
 
     when:
     task.ext.when == null || task.ext.when
 
     script:
     def args     = task.ext.args ?: ''
-    def memory   = task.memory.toString().replaceAll(' ', '')
-    def prefix   = alignment.baseName
+    def fast = params.tree_search == 'full' || (params.tree_search == 'adaptive' && meta.n_seq <= 200) ? '' : '--fast'
+    def prefix = alignment.baseName
     """
-    memory=\$(echo ${task.memory} | sed "s/.G/G/g")
+    iqtree3 ${fast} -st AA -keep-ident -alrt 1000 -abayes -seed 20261029 \\
+        -s '${alignment}' -m '${model}' \\
+        -nt AUTO -ntmax ${task.cpus} -mem ${task.memory.toMega()}M \\
+        -pre inferred ${args}
 
-    # Infer the phylogeny
-    iqtree2 \\
-        -s $alignment \\
-        -nt AUTO \\
-        -ntmax ${task.cpus} \\
-        -mem \$memory \\
-        -m $model \\
-        $args
-
-    # Rename to standardized output format
-    mv ${alignment}.treefile ${prefix}_iqt.newick
+    mv inferred.treefile '${prefix}_iqt.newick'
+    mkdir -p reports
+    mv inferred.iqtree 'reports/${prefix}_iqt.iqtree'
 
     cat <<-END_VERSIONS > versions.yml
     "${task.process}":
-        iqtree: \$(echo \$(iqtree -version 2>&1) | sed 's/^IQ-TREE multicore version //;s/ .*//')
+        iqtree: \$(iqtree3 -version | head -n1)
     END_VERSIONS
     """
 }

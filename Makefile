@@ -93,7 +93,7 @@ help:
 	@echo "  make docker-famsa                  - FAMSA"
 	@echo "  make docker-fasttree               - FastTree"
 	@echo "  make docker-generax                - GeneRax"
-	@echo "  make docker-iqtree                 - IQ-TREE"
+	@echo "  make docker-iqtree                 - Legacy IQ-TREE 2 image"
 	@echo "  make docker-orthofinder            - OrthoFinder"
 	@echo "  make docker-phylo-profiles         - Phylogenetic profiles"
 	@echo "  make docker-rbase                  - R base image"
@@ -119,7 +119,7 @@ help:
 docker-all: docker-protein-properties docker-zoogle \
 	docker-asteroid docker-bioservices docker-cialign docker-clipkit \
 	docker-cogeqc docker-famsa docker-fasttree docker-generax \
-	docker-iqtree docker-orthofinder docker-phylo-profiles \
+	docker-orthofinder docker-phylo-profiles \
 	docker-rbase docker-select-inflation docker-witch \
 	docker-preprocess-proteomes docker-prequal
 	@echo ""
@@ -284,7 +284,7 @@ docker-prequal:
 push-all: push-protein-properties push-zoogle \
 	push-asteroid push-bioservices push-cialign push-clipkit \
 	push-cogeqc push-famsa push-fasttree push-generax \
-	push-iqtree push-orthofinder push-phylo-profiles \
+	push-orthofinder push-phylo-profiles \
 	push-rbase push-select-inflation push-witch \
 	push-preprocess-proteomes push-prequal
 	@echo ""

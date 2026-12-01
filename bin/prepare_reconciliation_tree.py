@@ -102,6 +102,12 @@ def prepare(args):
     if any(degree < 2 for degree in nonbinary):
         raise ValueError(f"{args.orthogroup} contains a unary internal node")
     inserted_edges = sum(degree - 2 for degree in nonbinary)
+    # GeneRax consumes topology and lengths. Keep paired IQ-TREE support labels
+    # in the original tree so older reconciliation readers see their usual inputs.
+    if args.tree.name.endswith("_iqt.newick"):
+        for node in walk(tree):
+            if node["children"] and "/" in node["label"]:
+                node["label"] = ""
     resolve_polytomies(tree)
     branch_qc = normalize_branch_lengths(
         tree, args.min_branch_length, args.max_branch_length
