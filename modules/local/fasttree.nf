@@ -24,7 +24,8 @@ process FASTTREE {
     val model // not used
 
     output:
-    tuple val(meta), path("${alignment.baseName}_ft.newick") , emit: phylogeny
+    tuple val(meta), path("${alignment.baseName}_ft_refined.newick"), emit: phylogeny
+    path("${alignment.baseName}_ft.newick"), emit: native_tree
 
     when:
     task.ext.when == null || task.ext.when
@@ -40,6 +41,8 @@ process FASTTREE {
     FastTreeDblMP \\
         $args \\
         $alignment > ${prefix}_ft.newick
+
+    refine_fasttree.py ${prefix}_ft.newick 20261029 > ${prefix}_ft_refined.newick
 
     cat <<-END_VERSIONS > versions.yml
     "${task.process}":
