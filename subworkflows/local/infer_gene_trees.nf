@@ -1,5 +1,5 @@
-// Legacy single-aligner includes (used when aligner != 'adaptive')
-if (!(params.aligner in ['adaptive','nt-magus-emma'])) {
+// Explicit single-aligner routes.
+if (!(params.aligner in ['auto','adaptive','nt-magus-emma'])) {
     if (params.aligner == "witch") {
         include { WITCH as ALIGN_SEQS             } from '../../modules/local/witch'
     } else if (params.aligner == "famsa") {
@@ -9,8 +9,8 @@ if (!(params.aligner in ['adaptive','nt-magus-emma'])) {
     }
 }
 
-// Adaptive alignment includes (used when aligner == 'adaptive')
-if (params.aligner in ['adaptive','nt-magus-emma']) {
+// Primary aligners and FAMSA fallback for size-based and EMMA routes.
+if (params.aligner in ['auto','adaptive','nt-magus-emma']) {
     include { MAFFT_TIER1                         } from '../../modules/local/mafft_tier1'
     include { NT_MAGUS_EMMA                } from '../../modules/local/nt_magus_emma'
     include { FAMSA as FAMSA_TIER3                } from '../../modules/local/famsa'
@@ -42,12 +42,12 @@ workflow INFER_GENE_TREES {
 
     main:
 
-    if (params.aligner in ['adaptive','nt-magus-emma']) {
+    if (params.aligner in ['auto','adaptive','nt-magus-emma']) {
         // ── Size-adaptive alignment routing ──────────────────────────────
         // Branch into tiers based on sequence count (meta.n_seq set in main.nf)
         fas.branch {
-            tier1: params.aligner == 'adaptive' && it[0].n_seq <= params.align_tier1_max
-            tier2: params.aligner == 'nt-magus-emma' || it[0].n_seq <= params.align_tier2_max
+            tier1: params.aligner != 'nt-magus-emma' && it[0].n_seq <= params.align_tier1_max
+            tier2: params.aligner != 'adaptive' || it[0].n_seq <= params.align_tier2_max
             tier3: true
         }.set { tiered }
 
@@ -71,7 +71,7 @@ workflow INFER_GENE_TREES {
         // Tier 1: MAFFT E-INS-i or L-INS-i (small families, ≤200 seqs)
         MAFFT_TIER1(tier1_routed.needs_aligner)
 
-        // Tier 2: NT-MAGUS-EMMA (all sizes by default)
+        // Tier 2: NT-MAGUS-EMMA (above the small-family cutoff by default)
         NT_MAGUS_EMMA(tier2_routed.needs_aligner)
 
         // Tier 3: FAMSA2 with accuracy flags (large families, >50,000 seqs)

@@ -103,9 +103,9 @@
                 },
                 "aligner": {
                     "type": "string",
-                    "default": "nt-magus-emma",
-                    "description": "Alignment method. NT-MAGUS-EMMA is the default at all sizes. Adaptive mode uses MAFFT through 200 proteins, NT-MAGUS-EMMA through 50,000, then FAMSA. 'mafft', 'witch', and 'famsa' use a single aligner for all families.",
-                    "enum": ["nt-magus-emma", "adaptive", "mafft", "witch", "famsa"]
+                    "default": "auto",
+                    "description": "Alignment method. Auto uses MAFFT through 200 proteins and NT-MAGUS-EMMA above that. Select nt-magus-emma to run it at every size. Adaptive mode uses MAFFT through 200 proteins, NT-MAGUS-EMMA through 50,000, then FAMSA. 'mafft', 'witch', and 'famsa' use a single aligner for all families.",
+                    "enum": ["auto", "nt-magus-emma", "adaptive", "mafft", "witch", "famsa"]
                 },
                 "msa_trimmer": {
                     "type": "string",
@@ -213,8 +213,8 @@
                 },
                 "mafft_mode": {
                     "type": "string",
-                    "default": "einsi",
-                    "description": "MAFFT algorithm for tier-1 alignment. E-INS-i for sequences with conserved motifs, L-INS-i for globally alignable sequences.",
+                    "default": "linsi",
+                    "description": "MAFFT algorithm for tier-1 alignment. L-INS-i is the default; E-INS-i is also available.",
                     "enum": ["einsi", "linsi"]
                 },
                 "nt_magus_emma_container": {
@@ -225,12 +225,12 @@
                 "align_tier1_max": {
                     "type": "integer",
                     "default": 200,
-                    "description": "Maximum sequences for tier-1 MAFFT alignment. Families above this use NT-MAGUS-EMMA in adaptive mode."
+                    "description": "Maximum sequences for tier-1 MAFFT alignment. Families above this enter the next alignment tier in auto and adaptive modes."
                 },
                 "align_tier2_max": {
                     "type": "integer",
                     "default": 50000,
-                    "description": "Maximum sequences for tier-2 NT-MAGUS-EMMA alignment. Families above this use FAMSA."
+                    "description": "Maximum sequences for tier-2 NT-MAGUS-EMMA alignment. In adaptive mode, families above this use FAMSA."
                 },
                 "test_run": {
                     "type": "boolean",

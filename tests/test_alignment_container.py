@@ -32,7 +32,7 @@ def test_alignment_tracks(tmp_path, trimmer):
         assert sorted(x for x in aligned if x.startswith('>')) == sorted(x for x in expected if x.startswith('>'))
         assert (original / f'species_protein_maps/{family}_map.link').read_bytes() == (fixtures / f'{family}.map.link').read_bytes()
         assert (out / f'gene_family_trees/reconciliation_ready/{family}_reconciliation_ready.newick').stat().st_size
-    assert json.loads((original / 'OGquery_emma.json').read_text())['prefilter']['enabled']
+    assert not json.loads((original / 'OGquery_emma.json').read_text())['prefilter']['enabled']
     report = (out / 'alignments/famsa_fallbacks.tsv').read_text().splitlines()
     assert report[0] == 'family\tprimary_aligner\treason'
     assert [line.split('\t')[0] for line in report[1:]] == ['OGfallback']
@@ -40,20 +40,21 @@ def test_alignment_tracks(tmp_path, trimmer):
     assert 'Submitted process' not in repeated
 
 
-def test_adaptive_boundaries(tmp_path):
+@pytest.mark.parametrize('mode,largest_method', [('auto', 'emma'), ('adaptive', 'famsa')])
+def test_size_boundaries(tmp_path, mode, largest_method):
     fixtures = tmp_path / 'families'
     fixtures.mkdir()
     source = (INTEGRATION / 'fixtures/OGwitch.fa').read_text()
     ids = [line[1:] for line in source.splitlines() if line.startswith('>')]
     mapping = ''.join(f"{gene}\t{gene.split('_')[0]}\n" for gene in ids)
-    tiers = {200: 'linsi', 201: 'emma', 50000: 'emma', 50001: 'famsa'}
+    tiers = {200: 'linsi', 201: 'emma', 50000: 'emma', 50001: largest_method}
     for count in tiers:
         (fixtures / f'Size{count}.fa').write_text(source)
         (fixtures / f'Size{count}.map.link').write_text(mapping)
     out = tmp_path / 'out'
     invoke(tmp_path, 'alignments.nf', out, [
         '-c', str(INTEGRATION / 'alignment.config'), '--fixtures', str(fixtures),
-        '--aligner', 'adaptive', '--mafft_mode', 'linsi', '--msa_trimmer', 'none',
+        '--aligner', mode, '--mafft_mode', 'linsi', '--msa_trimmer', 'none',
     ])
     for count, method in tiers.items():
         assert (out / f'alignments/original/Size{count}_{method}.fa').stat().st_size
