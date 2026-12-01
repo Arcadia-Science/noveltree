@@ -434,6 +434,8 @@ process {
 
 NovelTree selects up to 1,000 proteins within 25% of the median length for the backbone. FAMSA and FastTree supply a guide tree for MAGUS, which uses two merge samples. EMMA reuses that tree to add remaining proteins. At 2,500 or more input proteins, MMseqs2 shortlists profiles for each query, with full scoring when no profile matches. MAFFT additions run in parallel within the task CPU allocation. When a column contains residues only from added proteins, NovelTree retains the full alignment in a compressed FASTA with those residues in lowercase. Trimming and tree inference use the backbone-supported columns. A failed NT-MAGUS-EMMA task gets one retry with increased memory and time up to the configured limits. With no queries the backbone is the alignment. If too few sequences qualify for the backbone, the workflow aligns the family together. Families of up to three proteins use MAFFT L-INS-i.
 
+We use MAFFT L-INS-i through 200 proteins because it was as fast or faster and slightly more accurate on the small families we tested. At 600 proteins, it took 5–11 times longer than NT-MAGUS-EMMA without improving gene-tree accuracy.
+
 Initial task requests for the default alignment route:
 
 | Proteins | Aligner | vCPUs | Memory | Time limit |
