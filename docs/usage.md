@@ -254,10 +254,10 @@ Alternatively, you can use the test dataset provided by Arcadia Science [here](h
 
 | Parameter | Default | Description |
 |-----------|---------|-------------|
-| `aligner` | `"nt-magus-emma"` | Alignment method. Options: `nt-magus-emma`, `adaptive` (MAFFT → NT-MAGUS-EMMA → FAMSA by family size), `witch`, `mafft`, `famsa` |
+| `aligner` | `"auto"` | MAFFT through 200 proteins, then NT-MAGUS-EMMA. Other options: `nt-magus-emma`, `adaptive` (MAFFT → NT-MAGUS-EMMA → FAMSA by family size), `witch`, `mafft`, `famsa` |
 | `align_tier1_max` | `200` | Max sequences for tier-1 MAFFT alignment; families above this enter the next adaptive tier |
-| `align_tier2_max` | `50000` | Max sequences for tier-2 NT-MAGUS-EMMA alignment; families above this use FAMSA |
-| `mafft_mode` | `"einsi"` | MAFFT algorithm for tier-1. Options: `einsi` (E-INS-i, conserved motifs) or `linsi` (L-INS-i, globally alignable) |
+| `align_tier2_max` | `50000` | Max sequences for tier-2 NT-MAGUS-EMMA alignment; families above this use FAMSA in adaptive mode |
+| `mafft_mode` | `"linsi"` | MAFFT algorithm for tier-1. Options: `einsi` (E-INS-i, conserved motifs) or `linsi` (L-INS-i, local pairwise alignment) |
 | `msa_trimmer` | `"clipkit"` | Trimming method. Options: `clipkit`, `cialign`, `none` |
 | `min_ungapped_length` | `50` | Minimum ungapped length of cleaned/trimmed alignments |
 
@@ -357,7 +357,7 @@ When applying NovelTree to the dataset used in [the associated pub](https://doi.
 
 
 
-8. Align each family using NT-MAGUS-EMMA by default. Both family tracks support the same adaptive and single-aligner options.
+8. Align each family using MAFFT L-INS-i through 200 proteins and NT-MAGUS-EMMA above 200 by default. Both family tracks support the same adaptive and single-aligner options.
 9. `TRIM_SEQS` _(optional)_: Trim uninformative/memory-consuming/gappy segments of alignments with either [`CIAlign`](https://github.com/KatyBrown/CIAlign) or [`ClipKit`](https://jlsteenwyk.com/ClipKIT/)
 10. `INFER_TREES`: Infer gene family trees using either [`IQ-TREE`](http://www.iqtree.org/) (default) or [`FastTree2`](http://www.microbesonline.org/fasttree/)
 11. `BUILD_REFERENCE_CHRONOGRAM`: When no explicit outgroup is provided, load a user-supplied rooted chronogram or build one from TimeTree.org. Zoogle mode reuses this exact tree for calibration.
@@ -432,17 +432,18 @@ process {
 
 ##### NT-MAGUS-EMMA
 
-NovelTree selects up to 1,000 proteins within 25% of the median length for the backbone. FAMSA and FastTree supply a guide tree for MAGUS, which uses two merge samples. EMMA reuses that tree to add remaining proteins. MMseqs2 shortlists profiles for each query, with full scoring when no profile matches. MAFFT additions run in parallel within the task CPU allocation. When a column contains residues only from added proteins, NovelTree retains the full alignment in a compressed FASTA with those residues in lowercase. Trimming and tree inference use the backbone-supported columns. CPU, memory and time requests depend on family size and the longest protein. A failed NT-MAGUS-EMMA task gets one retry with increased memory and time up to the configured limits. With no queries the backbone is the alignment. If too few sequences qualify for the backbone, the workflow aligns the family together. Families of up to three proteins use MAFFT L-INS-i.
+NovelTree selects up to 1,000 proteins within 25% of the median length for the backbone. FAMSA and FastTree supply a guide tree for MAGUS, which uses two merge samples. EMMA reuses that tree to add remaining proteins. At 2,500 or more input proteins, MMseqs2 shortlists profiles for each query, with full scoring when no profile matches. MAFFT additions run in parallel within the task CPU allocation. When a column contains residues only from added proteins, NovelTree retains the full alignment in a compressed FASTA with those residues in lowercase. Trimming and tree inference use the backbone-supported columns. A failed NT-MAGUS-EMMA task gets one retry with increased memory and time up to the configured limits. With no queries the backbone is the alignment. If too few sequences qualify for the backbone, the workflow aligns the family together. Families of up to three proteins use MAFFT L-INS-i.
 
-Initial NT-MAGUS-EMMA requests use the number of proteins multiplied by the longest ungapped protein length. This upper bound is available before alignment. The benchmark workers used eight CPUs and 32 GB. The tiers are provisional scheduling estimates, particularly for families above 10,000 proteins.
+Initial task requests for the default alignment route:
 
-| Proteins × longest length (residues) | CPUs | Memory | Time limit |
-|---|---:|---:|---:|
-| ≤100,000 | 2 | 4 GB | 1 h |
-| 100,001–500,000 | 4 | 8 GB | 2 h |
-| 500,001–5,000,000 | 8 | 32 GB | 6 h |
-| >5,000,000 | 8 | 64 GB | 24 h |
+| Proteins | Aligner | vCPUs | Memory | Time limit |
+|---|---|---:|---:|---:|
+| ≤200 | MAFFT L-INS-i | 2 | 3.5 GiB | 2 h |
+| 201–5,000 | NT-MAGUS-EMMA | 2 | 3.5 GiB | 6 h |
+| 5,001–19,999 | NT-MAGUS-EMMA | 8 | 30 GiB | 12 h |
+| ≥20,000 | NT-MAGUS-EMMA | 16 | 60 GiB | 48 h |
 
+For faster turnaround, a Nextflow configuration can override CPUs for `NT_MAGUS_EMMA`. A four-vCPU task requests 10 GiB. The same global resource caps apply to all tiers.
 
 If primary alignment fails in default or adaptive mode, NovelTree sends the original proteins and species map to FAMSA. Use a fresh `--outdir` when changing alignment strategies because downstream trees may already exist.
 
