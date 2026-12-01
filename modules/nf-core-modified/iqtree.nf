@@ -43,6 +43,11 @@ process IQTREE {
         -nt AUTO -ntmax ${task.cpus} -mem ${task.memory.toMega()}M \\
         -pre inferred ${args}
 
+    if grep -Fq 'Tree is multifurcating and such test is not applicable' inferred.log; then
+        echo 'IQ-TREE could not calculate branch support on this multifurcating topology.' >&2
+        exit 1
+    fi
+
     mv inferred.treefile '${prefix}_${method}.newick'
     mkdir -p reports
     mv inferred.iqtree 'reports/${prefix}_${method}.iqtree'
