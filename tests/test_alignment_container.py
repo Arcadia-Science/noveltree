@@ -40,7 +40,7 @@ def test_alignment_tracks(tmp_path, trimmer):
     assert 'Submitted process' not in repeated
 
 
-@pytest.mark.parametrize('mode,largest_method', [('auto', 'famsa'), ('adaptive', 'famsa')])
+@pytest.mark.parametrize('mode,largest_method', [('auto', 'emma'), ('adaptive', 'famsa')])
 def test_size_boundaries(tmp_path, mode, largest_method):
     fixtures = tmp_path / 'families'
     fixtures.mkdir()

@@ -7,7 +7,7 @@ from container_helpers import CONTAINER_TESTS, INTEGRATION, invoke
 pytestmark = CONTAINER_TESTS
 
 
-@pytest.mark.parametrize('search', ['auto', 'fast', 'adaptive'])
+@pytest.mark.parametrize('search', ['fast', 'adaptive'])
 def test_supported_gene_trees_and_fallback(tmp_path, search):
     fixtures = tmp_path / 'families'
     fixtures.mkdir()
@@ -19,7 +19,7 @@ def test_supported_gene_trees_and_fallback(tmp_path, search):
     names = [line[1:] for line in alignment.splitlines() if line.startswith('>')]
     mapping = ''.join(f"{name}\t{name.split('_')[0]}\n" for name in names)
     families = ['OGbackbone', 'Size201', 'Size50000', 'Size50001', 'OGfailure']
-    if search == 'auto':
+    if search == 'fast':
         families.append('OGtimeout')
     for family in families:
         (fixtures / f'{family}.fa').write_text(alignment)

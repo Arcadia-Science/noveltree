@@ -53,13 +53,13 @@ if ((params.speciesrax_max_mean_copies as double) < 1.0 ||
 if ((params.speciesrax_bundle_size as int) < 1) {
     exit 1, '--speciesrax_bundle_size must be at least 1'
 }
-if (params.tree_method == 'iqtree' && !(params.tree_search in ['auto', 'fast', 'full', 'adaptive'])) {
-    exit 1, '--tree_search must be auto, fast, full, or adaptive'
+if (params.tree_method == 'iqtree' && !(params.tree_search in ['fast', 'full', 'adaptive'])) {
+    exit 1, '--tree_search must be fast, full, or adaptive'
 }
 if ((params.align_tier1_max as int) < 1) {
     exit 1, '--align_tier1_max must be at least 1'
 }
-if (params.aligner in ['auto', 'adaptive'] && (params.align_tier2_max as int) < (params.align_tier1_max as int)) {
+if (params.aligner == 'adaptive' && (params.align_tier2_max as int) < (params.align_tier1_max as int)) {
     exit 1, 'Adaptive alignment thresholds must satisfy 1 <= --align_tier1_max <= --align_tier2_max'
 }
 // A trusted root is required before SpeciesRax. Zoogle also reuses this exact

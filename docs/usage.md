@@ -254,9 +254,9 @@ Alternatively, you can use the test dataset provided by Arcadia Science [here](h
 
 | Parameter | Default | Description |
 |-----------|---------|-------------|
-| `aligner` | `"auto"` | MAFFT through 200 proteins, NT-MAGUS-EMMA through 50,000, then FAMSA. Other options: `nt-magus-emma`, `adaptive` (MAFFT → NT-MAGUS-EMMA → FAMSA by family size), `witch`, `mafft`, `famsa` |
+| `aligner` | `"auto"` | MAFFT through 200 proteins, then NT-MAGUS-EMMA. Other options: `nt-magus-emma`, `adaptive` (MAFFT → NT-MAGUS-EMMA → FAMSA by family size), `witch`, `mafft`, `famsa` |
 | `align_tier1_max` | `200` | Max sequences for tier-1 MAFFT alignment; families above this enter the next adaptive tier |
-| `align_tier2_max` | `50000` | Max sequences for tier-2 NT-MAGUS-EMMA alignment; families above this use FAMSA in auto and adaptive modes |
+| `align_tier2_max` | `50000` | Max sequences for tier-2 NT-MAGUS-EMMA alignment; families above this use FAMSA in adaptive mode |
 | `mafft_mode` | `"linsi"` | MAFFT algorithm for tier-1. Options: `einsi` (E-INS-i, conserved motifs) or `linsi` (L-INS-i, local pairwise alignment) |
 | `msa_trimmer` | `"clipkit"` | Trimming method. Options: `clipkit`, `cialign`, `none` |
 | `min_ungapped_length` | `50` | Minimum ungapped length of cleaned/trimmed alignments |
@@ -266,8 +266,8 @@ Alternatively, you can use the test dataset provided by Arcadia Science [here](h
 | Parameter | Default | Description |
 |-----------|---------|-------------|
 | `tree_method` | `"iqtree"` | Tree inference method. Options: `iqtree`, `fasttree`. IQ-TREE failures fall back to FastTree on the same cleaned alignment by default |
-| `tree_search` | `"auto"` | Fast IQ-TREE 3 search through the ceiling, then FastTree. `fast` uses `--fast` at every size; `full` uses the standard search. `adaptive` uses standard search through 200 input proteins, then fast search through the configured ceiling. |
-| `tree_iqtree_max` | `50000` | Auto and adaptive search: larger families go directly to FastTree. |
+| `tree_search` | `"fast"` | IQ-TREE 3 search. `fast` uses `--fast` at every size; `full` uses the standard search. `adaptive` uses standard search through 200 input proteins, then fast search through the configured ceiling. |
+| `tree_iqtree_max` | `50000` | Adaptive search only: larger families go directly to FastTree. |
 | `tree_model` | `"LG+F+G4"` | Amino acid substitution model for phylogenetic inference |
 | `outgroups` | — | Comma-separated species IDs for manual rooting of the Asteroid species tree. If set, SpeciesRax estimates branch lengths on this tree |
 | `iqtree_fasttree_fallback` | `true` | Automatically fall back to FastTree for IQ-TREE failures |
@@ -358,7 +358,7 @@ When applying NovelTree to the dataset used in [the associated pub](https://doi.
 
 
 
-8. Align each family using MAFFT L-INS-i through 200 proteins and NT-MAGUS-EMMA through 50,000 by default. Larger families go directly to FAMSA. Both family tracks support the same adaptive and single-aligner options.
+8. Align each family using MAFFT L-INS-i through 200 proteins and NT-MAGUS-EMMA above 200 by default. Both family tracks support the same adaptive and single-aligner options.
 9. `TRIM_SEQS` _(optional)_: Trim uninformative/memory-consuming/gappy segments of alignments with either [`CIAlign`](https://github.com/KatyBrown/CIAlign) or [`ClipKit`](https://jlsteenwyk.com/ClipKIT/)
 10. `INFER_TREES`: Infer gene family trees using either [`IQ-TREE`](http://www.iqtree.org/) (default) or [`FastTree2`](http://www.microbesonline.org/fasttree/)
 11. `BUILD_REFERENCE_CHRONOGRAM`: When no explicit outgroup is provided, load a user-supplied rooted chronogram or build one from TimeTree.org. Zoogle mode reuses this exact tree for calibration.
@@ -444,9 +444,7 @@ Initial task requests for the default alignment route:
 | ≤200 | MAFFT L-INS-i | 2 | 3.5 GiB | 2 h |
 | 201–5,000 | NT-MAGUS-EMMA | 2 | 3.5 GiB | 6 h |
 | 5,001–19,999 | NT-MAGUS-EMMA | 8 | 30 GiB | 12 h |
-| 20,000–50,000 | NT-MAGUS-EMMA | 16 | 60 GiB | 48 h |
-
-Above 50,000 input proteins the default route schedules FAMSA and FastTree directly, avoiding a potentially costly primary attempt and retry. This is a provisional cost limit. To try the primary methods at every size, use `--aligner nt-magus-emma --tree_search fast`. To keep MAFFT for small families and raise either ceiling, set `--align_tier2_max` or `--tree_iqtree_max` independently.
+| ≥20,000 | NT-MAGUS-EMMA | 16 | 60 GiB | 48 h |
 
 For faster turnaround, a Nextflow configuration can override CPUs for `NT_MAGUS_EMMA`. Four workers request at least 10 GiB. Lowering the CPU count preserves the family’s memory allowance, subject to `--max_memory`.
 

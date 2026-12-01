@@ -47,7 +47,7 @@ workflow INFER_GENE_TREES {
         // Branch into tiers based on sequence count (meta.n_seq set in main.nf)
         fas.branch {
             tier1: params.aligner != 'nt-magus-emma' && it[0].n_seq <= params.align_tier1_max
-            tier2: params.aligner == 'nt-magus-emma' || it[0].n_seq <= params.align_tier2_max
+            tier2: params.aligner != 'adaptive' || it[0].n_seq <= params.align_tier2_max
             tier3: true
         }.set { tiered }
 
@@ -150,7 +150,7 @@ workflow INFER_GENE_TREES {
         // Direct very large families to FastTree instead of first waiting for
         // an expensive IQ-TREE failure or timeout.
         cleaned_msas.branch { meta, aln ->
-            iqtree: params.tree_search in ['fast', 'full'] || (meta.n_seq as int) <= (params.tree_iqtree_max as int)
+            iqtree: params.tree_search != 'adaptive' || (meta.n_seq as int) <= (params.tree_iqtree_max as int)
             fasttree: true
         }.set { tree_tiered }
 
