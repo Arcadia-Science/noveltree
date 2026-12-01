@@ -1,10 +1,27 @@
 """Test the tree stage with existing family alignments and real container binaries."""
 import re
+import sys
+from pathlib import Path
 
 import pytest
 from container_helpers import CONTAINER_TESTS, INTEGRATION, invoke
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "bin"))
+from prepare_reconciliation_tree import leaf_labels, parse_newick, walk
+
 pytestmark = CONTAINER_TESTS
+
+
+def internal_splits(newick):
+    tree = parse_newick(newick)
+    leaves = frozenset(leaf_labels(tree))
+    splits = set()
+    for node in walk(tree):
+        side = frozenset(leaf_labels(node))
+        other = leaves - side
+        if min(len(side), len(other)) >= 2:
+            splits.add(frozenset((side, other)))
+    return splits
 
 
 @pytest.mark.parametrize('search', ['fast', 'adaptive'])
@@ -39,15 +56,15 @@ def test_supported_gene_trees_and_fallback(tmp_path, search):
         ready = (trees / 'reconciliation_ready' / f'{family}_reconciliation_ready.newick').read_text()
         for tree in [original, ready]:
             assert sorted(re.findall(r'([A-H]_p):', tree)) == sorted(names)
-        report = trees / 'original/reports' / f'{prefix}_iqt.iqtree'
-        if method == 'iqt':
-            supports = re.findall(r'\)([\d.]+)/([\d.]+):', original)
-            assert len(supports) == len(names) - 3
-            assert all(0 <= float(a) <= 100 and 0 <= float(b) <= 1 for a, b in supports)
-            assert 'SH-aLRT support (%) / aBayes support' in report.read_text()
-            assert '/' not in ready
-        else:
-            assert not report.exists()
+        report = trees / 'original/reports' / f'{prefix}_{method}.iqtree'
+        supports = re.findall(r'\)([\d.]+)/([\d.]+):', original)
+        assert len(supports) == len(names) - 3
+        assert all(0 <= float(a) <= 100 and 0 <= float(b) <= 1 for a, b in supports)
+        assert 'SH-aLRT support (%) / aBayes support' in report.read_text()
+        assert '/' not in ready
+        if method == 'ft':
+            native = trees / 'original/fasttree_native' / f'{prefix}_ft.newick'
+            assert internal_splits(native.read_text()) == internal_splits(original)
         event = trees / 'fallback_events' / f'{family}.tsv'
         assert event.exists() == failed
         if family == 'OGtimeout':

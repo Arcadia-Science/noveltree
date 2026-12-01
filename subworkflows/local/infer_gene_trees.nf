@@ -34,6 +34,7 @@ if (params.tree_method == "iqtree") {
 if (params.iqtree_fasttree_fallback && params.tree_method == "iqtree") {
     include { FASTTREE as FASTTREE_FALLBACK   } from '../../modules/local/fasttree'
 }
+include { IQTREE as SUPPORT_FASTTREE } from '../../modules/nf-core-modified/iqtree'
 include { PREPARE_RECONCILIATION_TREE } from '../../modules/local/prepare_reconciliation_tree'
 
 workflow INFER_GENE_TREES {
@@ -160,7 +161,7 @@ workflow INFER_GENE_TREES {
         // Previously selected FastTree results can also be reused without a rerun.
         def store = "${params.outdir}/gene_family_trees/original"
         tree_tiered.iqtree.branch { meta, aln ->
-            has_ft: params.iqtree_fasttree_fallback && file("${store}/${aln.baseName}_ft.newick").exists()
+            has_ft: params.iqtree_fasttree_fallback && file("${store}/fasttree_native/${aln.baseName}_ft.newick").exists()
             has_iqtree: file("${store}/${aln.baseName}_iqt.newick").exists() &&
                         file("${store}/reports/${aln.baseName}_iqt.iqtree").exists()
             needs_iqtree: true
@@ -168,8 +169,9 @@ workflow INFER_GENE_TREES {
         cached_iqtree = routed.has_iqtree.map { meta, aln ->
             tuple(meta, file("${store}/${aln.baseName}_iqt.newick"))
         }
-        TREES(routed.needs_iqtree, params.tree_model)
-        raw_phylogeny = TREES.out.phylogeny.mix(cached_iqtree, FASTTREE_TIER2.out.phylogeny)
+        TREES(routed.needs_iqtree.map { meta, aln -> tuple(meta, aln, []) }, params.tree_model)
+        primary_trees = TREES.out.phylogeny.mix(cached_iqtree)
+        ft_trees = FASTTREE_TIER2.out.phylogeny
 
         if (params.iqtree_fasttree_fallback) {
             // Detect vanished OGs: present in IQ-TREE input but absent from output.
@@ -182,13 +184,24 @@ workflow INFER_GENE_TREES {
 
             FASTTREE_FALLBACK(newly_failed.mix(routed.has_ft), params.tree_model)
 
-            raw_phylogeny = raw_phylogeny.mix(FASTTREE_FALLBACK.out.phylogeny)
+            ft_trees = ft_trees.mix(FASTTREE_FALLBACK.out.phylogeny)
         }
     } else {
         // FastTree selected globally: run it on every family.
         TREES(cleaned_msas, params.tree_model)
-        raw_phylogeny = TREES.out.phylogeny
+        ft_trees = TREES.out.phylogeny
+        primary_trees = Channel.empty()
     }
+
+    def original = "${params.outdir}/gene_family_trees/original"
+    ft_trees.join(cleaned_msas).branch { meta, tree, aln ->
+        cached: file("${original}/${aln.baseName}_ft.newick").exists() &&
+                file("${original}/reports/${aln.baseName}_ft.iqtree").exists()
+        fit: true
+    }.set { ft_support }
+    SUPPORT_FASTTREE(ft_support.fit.map { meta, tree, aln -> tuple(meta, aln, tree) }, params.tree_model)
+    reused_ft = ft_support.cached.map { meta, tree, aln -> tuple(meta, file("${original}/${aln.baseName}_ft.newick")) }
+    raw_phylogeny = primary_trees.mix(SUPPORT_FASTTREE.out.phylogeny, reused_ft)
 
     // Preserve the tree inferer's output unchanged in gene_family_trees/original.
     // Reconciliation receives a separately validated, binary, numerically safe

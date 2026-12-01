@@ -135,7 +135,7 @@
                 "iqtree_fasttree_fallback": {
                     "type": "boolean",
                     "default": true,
-                    "description": "When using IQ-TREE, fall back to FastTree for gene families that fail or time out.",
+                    "description": "If IQ-TREE search fails, infer the topology with FastTree and estimate SH-aLRT and aBayes with IQ-TREE on that fixed topology.",
                     "fa_icon": "fas fa-redo"
                 },
                 "tree_search": {

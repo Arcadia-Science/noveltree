@@ -205,7 +205,7 @@ The `bin/zoogle/` directory contains code vendored from the [2024-organismal-sel
 
 1. **Orthology inference** — OrthoFinder normalizes sequence similarity scores and clusters proteins into gene families via MCL. An optional test step selects the best MCL inflation parameter using InterPro domain coherence (COGEQC).
 2. **Alignment & trimming** — MAFFT L-INS-i through 200 proteins, then NT-MAGUS-EMMA with FAMSA fallback, trimmed with ClipKIT.
-3. **Tree inference** — Gene family trees via IQ-TREE 3 fast search with SH-aLRT and aBayes branch support. Failed families fall back to FastTree. Species tree via SpeciesRax (and optionally Asteroid).
+3. **Tree inference** — Gene family trees via IQ-TREE 3 fast search with SH-aLRT and aBayes branch support. If the search fails, FastTree supplies the topology. IQ-TREE estimates branch support on every FastTree gene-family topology. Species tree via SpeciesRax (and optionally Asteroid).
 4. **Reconciliation** — GeneRax reconciles gene/species trees, estimating duplication and loss rates. Ortholog/paralog relationships and HOGs are parsed from reconciliation output.
 5. **Phylogenetic profiles** — Species × gene-family matrices of duplication, loss, and speciation events per species-tree node per gene family.
 6. **Zoogle analyses** _(zoogle mode)_ — Physicochemical protein properties, time-calibrated trees, and phylogenetically-corrected protein distances for organism prioritization.
@@ -342,8 +342,9 @@ flowchart TD
     IQTREE -.->|failure| FT_FB["FastTree<br/>(fallback)"]
     TREEQ -->|"explicit FastTree or above adaptive ceiling"| FT["FastTree"]
     IQTREE --> TREES["Gene Family Trees"]
-    FT_FB --> TREES
-    FT --> TREES
+    FT_FB --> SUPPORT["IQ-TREE on fixed topology<br/>SH-aLRT / aBayes"]
+    FT --> SUPPORT
+    SUPPORT --> TREES
 ```
 
 </details>

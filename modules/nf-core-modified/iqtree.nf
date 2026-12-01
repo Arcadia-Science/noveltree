@@ -1,4 +1,5 @@
 process IQTREE {
+    label 'iqtree_likelihood'
     tag "${meta.og}"
 
     cpus { Math.min( 12, params.max_cpus as int ) }
@@ -17,12 +18,12 @@ process IQTREE {
 
 
     input:
-    tuple val(meta), file(alignment)
+    tuple val(meta), path(alignment), path(topology, stageAs: "fixed/*")
     val model
 
     output:
-    tuple val(meta), path("${alignment.baseName}_iqt.newick") , emit: phylogeny
-    path("reports/${alignment.baseName}_iqt.iqtree"), emit: reports
+    tuple val(meta), path("${alignment.baseName}_${topology ? "ft" : "iqt"}.newick") , emit: phylogeny
+    path("reports/${alignment.baseName}_${topology ? "ft" : "iqt"}.iqtree"), emit: reports
 
     when:
     task.ext.when == null || task.ext.when
@@ -30,16 +31,21 @@ process IQTREE {
     script:
     def args     = task.ext.args ?: ''
     def fast = params.tree_search == 'full' || (params.tree_search == 'adaptive' && meta.n_seq <= 200) ? '' : '--fast'
+    // IQ-TREE appends its scores to any existing internal labels.
+    def prepare = topology ? "sed -E 's/[)][0-9.eE+-]+:/):/g' '${topology}' > fixed.nwk" : ''
+    def search = topology ? '-te fixed.nwk' : fast
+    def method = topology ? "ft" : "iqt"
     def prefix = alignment.baseName
     """
-    iqtree3 ${fast} -st AA -keep-ident -alrt 1000 -abayes -seed 20261029 \\
+    ${prepare}
+    iqtree3 ${search} -st AA -keep-ident -alrt 1000 -abayes -seed 20261029 \\
         -s '${alignment}' -m '${model}' \\
         -nt AUTO -ntmax ${task.cpus} -mem ${task.memory.toMega()}M \\
         -pre inferred ${args}
 
-    mv inferred.treefile '${prefix}_iqt.newick'
+    mv inferred.treefile '${prefix}_${method}.newick'
     mkdir -p reports
-    mv inferred.iqtree 'reports/${prefix}_iqt.iqtree'
+    mv inferred.iqtree 'reports/${prefix}_${method}.iqtree'
 
     cat <<-END_VERSIONS > versions.yml
     "${task.process}":

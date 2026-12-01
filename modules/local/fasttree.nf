@@ -17,7 +17,7 @@ process FASTTREE {
 
     container 'arcadiascience/fasttree_2.1.11:1.0.0'
 
-    storeDir "${params.outdir}/gene_family_trees/original"
+    storeDir "${params.outdir}/gene_family_trees/original/fasttree_native"
 
     input:
     tuple val(meta), file(alignment)
