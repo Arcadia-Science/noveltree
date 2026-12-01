@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A dedicated reconciliation-ready tree layer that preserves original inferred trees while resolving multifurcations and bounding invalid branch lengths for SpeciesRax/GeneRax.
 
 ### Changed
+- Gene-family inference now uses IQ-TREE 3 fast search at all sizes by default, with paired SH-aLRT and aBayes support. FastTree remains the fallback. Use a fresh output directory when switching tree methods or upgrading an existing analysis.
 - The small-family MAFFT default in adaptive mode changed from E-INS-i to L-INS-i. Use `--aligner adaptive --mafft_mode einsi` to restore the earlier MAFFT algorithm.
 - Samplesheets require one row per normalized species name to keep proteomes and annotation records associated with a single input.
 - SpeciesRax family-size constraints are applied to OrthoFinder's native gene-count table before alignment and tree inference; excluded multicopy families continue through ordinary gene-family analysis.

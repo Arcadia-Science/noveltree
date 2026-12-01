@@ -52,6 +52,8 @@ unchanged. Normal Nextflow task caching and the stable published outputs support
 **7.** `gene_family_trees/`: Gene family trees organized by processing stage.
 
 - `original/`: Gene family trees as inferred by FastTree2 or IQ-TREE. Files are named `{alignment_prefix}_{method}.newick` where method is `ft` (FastTree) or `iqt` (IQ-TREE), and the alignment prefix encodes the aligner and trimmer used (e.g., `OG0000001_witch_clipkit_iqt.newick`).
+  IQ-TREE 3 writes paired internal branch labels as `SH-aLRT/aBayes` (percent and probability, respectively). The IQ-TREE report in `original/reports/*_iqt.iqtree` records the support definitions and fitted model. Reconciliation receives a binary copy with the paired labels removed. FastTree outputs carry its own support values when enabled. A failed IQ-TREE task writes its attempt and exit status under `gene_family_trees/fallback_events/`; an intentional adaptive size cutoff does not create a failure record.
+
 - `reconciliation_ready/`: Validated copies used by SpeciesRax and GeneRax. Leaf sets are checked against the cleaned alignment and authoritative mapping, multifurcations are resolved deterministically, and only missing, non-finite, non-positive, or out-of-bound branch lengths are clamped. Per-family `*_reconciliation_qc.tsv` files record every adjustment. The corresponding trees in `original/` are never modified.
 - `reconciled/`: Gene family trees reconciled with the species tree by GeneRax. Contains `generax_per_species/` (per-species rate model) and `generax_per_family/` *(full mode only)* (per-family rate model). Files are named `{OG}_reconciled_gft.newick`.
 - `time_calibrated/` *(zoogle mode only)*: Time-calibrated gene family trees dated using speciation node ages from the species tree.

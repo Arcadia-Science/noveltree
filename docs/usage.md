@@ -265,8 +265,9 @@ Alternatively, you can use the test dataset provided by Arcadia Science [here](h
 
 | Parameter | Default | Description |
 |-----------|---------|-------------|
-| `tree_method` | `"iqtree"` | Tree inference method. Options: `iqtree`, `fasttree`. IQ-TREE failures automatically fall back to FastTree |
-| `tree_iqtree_max` | `1000` | Maximum sequences for IQ-TREE; larger families go directly to FastTree |
+| `tree_method` | `"iqtree"` | Tree inference method. Options: `iqtree`, `fasttree`. IQ-TREE failures fall back to FastTree on the same cleaned alignment by default |
+| `tree_search` | `"fast"` | IQ-TREE 3 search. `fast` uses `--fast` at every size; `full` uses the standard search. `adaptive` uses standard search through 200 input proteins, then fast search through the configured ceiling. |
+| `tree_iqtree_max` | `50000` | Adaptive search only: larger families go directly to FastTree. |
 | `tree_model` | `"LG+F+G4"` | Amino acid substitution model for phylogenetic inference |
 | `outgroups` | — | Comma-separated species IDs for manual rooting of the Asteroid species tree. If set, SpeciesRax estimates branch lengths on this tree |
 | `iqtree_fasttree_fallback` | `true` | Automatically fall back to FastTree for IQ-TREE failures |
@@ -490,7 +491,7 @@ If primary alignment fails in default or adaptive mode, NovelTree sends the orig
 ##### [`IQTREE`](../modules/nf-core-modified/iqtree.nf):
 
 - `tree_model`: Model of amino acid substitution to be used for phylogenetic inference. Specified in parameter-file.
-- All other custom parameters should be specified in [`conf/modules.config`](../conf/modules.config).
+- The default search reports SH-aLRT (1,000 resamplings) and aBayes together on the inferred topology. If IQ-TREE fails, NovelTree tries FastTree once the failed family is identified. Disable this with `--iqtree_fasttree_fallback false`. Use a fresh output directory when changing the search strategy.
 - [IQ-TREE documentation](http://www.iqtree.org/)
 
 #### 8. MiniNJ initialization

@@ -70,7 +70,11 @@
 
   > Price, MN, Dehal, SP, Arkin, AP. (2010). FastTree 2 – Approximately Maximum-Likelihood Trees for Large Alignments. https://doi.org/10.1371/journal.pone.0009490
 
-- [IQ-TREE](https://doi.org/10.1093/molbev/msaa015)
+- [IQ-TREE 3](https://doi.org/10.1093/molbev/msag117)
+
+  > Wong et al. (2026). IQ-TREE 3: Phylogenomic Inference Software using Complex Evolutionary Models. https://doi.org/10.1093/molbev/msag117
+
+- [IQ-TREE 2](https://doi.org/10.1093/molbev/msaa015)
 
   > Minh, BQ, Schmidt, HA, Chernomor, O, Schrempf, D, Woodhams, MD, Von Haeseler, A, Lanfear, R. (2020). IQ-TREE 2: new models and efficient methods for phylogenetic inference in the genomic era. https://doi.org/10.1093/molbev/msaa015
 
