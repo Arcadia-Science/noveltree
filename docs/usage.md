@@ -491,7 +491,8 @@ If primary alignment fails in default or adaptive mode, NovelTree sends the orig
 ##### [`IQTREE`](../modules/nf-core-modified/iqtree.nf):
 
 - `tree_model`: Model of amino acid substitution to be used for phylogenetic inference. Specified in parameter-file.
-- The default search reports SH-aLRT (1,000 resamplings) and aBayes together on the inferred topology. If IQ-TREE fails, NovelTree tries FastTree once the failed family is identified. Disable this with `--iqtree_fasttree_fallback false`. Use a fresh output directory when changing the search strategy.
+- The default search reports SH-aLRT (1,000 resamplings) and aBayes together on the inferred topology. If IQ-TREE fails, NovelTree tries FastTree once the failed family is identified. With `--iqtree_fasttree_fallback false`, an IQ-TREE failure stops the run. Use a fresh output directory when changing the search strategy or fallback setting.
+- IQ-TREE gets one attempt per family. Its wall-time allowance is 6 hours through 5,000 proteins, 12 hours for 5,001–19,999, 48 hours for 20,000–50,000, and the configured `--max_time` above 50,000. All tiers respect `--max_time` (default 240 hours). These are scheduling allowances. Actual runtime also depends on the alignment length and search settings.
 - [IQ-TREE documentation](http://www.iqtree.org/)
 
 #### 8. MiniNJ initialization
