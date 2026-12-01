@@ -53,6 +53,9 @@ if ((params.speciesrax_max_mean_copies as double) < 1.0 ||
 if ((params.speciesrax_bundle_size as int) < 1) {
     exit 1, '--speciesrax_bundle_size must be at least 1'
 }
+if (params.tree_method == 'iqtree' && !(params.tree_search in ['fast', 'full', 'adaptive'])) {
+    exit 1, '--tree_search must be fast, full, or adaptive'
+}
 if ((params.align_tier1_max as int) < 1) {
     exit 1, '--align_tier1_max must be at least 1'
 }

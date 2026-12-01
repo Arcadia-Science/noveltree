@@ -138,11 +138,17 @@
                     "description": "When using IQ-TREE, fall back to FastTree for gene families that fail or time out.",
                     "fa_icon": "fas fa-redo"
                 },
+                "tree_search": {
+                    "type": "string",
+                    "enum": ["fast", "full", "adaptive"],
+                    "default": "fast",
+                    "description": "IQ-TREE 3 search strategy. Adaptive uses full search through 200 proteins, fast search up to tree_iqtree_max, then FastTree."
+                },
                 "tree_iqtree_max": {
                     "type": "integer",
-                    "default": 1000,
+                    "default": 50000,
                     "minimum": 3,
-                    "description": "Maximum sequences for IQ-TREE inference. Larger families are sent directly to FastTree."
+                    "description": "Maximum sequences for IQ-TREE inference in adaptive search mode. Larger families are sent directly to FastTree."
                 },
                 "fasttree_large_family_min_sequences": {
                     "type": "integer",

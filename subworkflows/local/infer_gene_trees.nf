@@ -150,7 +150,7 @@ workflow INFER_GENE_TREES {
         // Direct very large families to FastTree instead of first waiting for
         // an expensive IQ-TREE failure or timeout.
         cleaned_msas.branch { meta, aln ->
-            iqtree: (meta.n_seq as int) <= (params.tree_iqtree_max as int)
+            iqtree: params.tree_search != 'adaptive' || (meta.n_seq as int) <= (params.tree_iqtree_max as int)
             fasttree: true
         }.set { tree_tiered }
 
