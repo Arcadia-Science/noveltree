@@ -2,8 +2,7 @@
 // Species tree inference + gene-tree/species-tree reconciliation
 //
 
-include { SPECIESRAX          } from '../../modules/local/speciesrax'
-include { BUNDLE_SPECIESRAX_INPUTS } from '../../modules/local/bundle_speciesrax_inputs'
+include { SPECIES_TREE } from './species_tree'
 include { GENERAX_PER_SPECIES } from '../../modules/local/generax_per_species'
 if (params.generax_per_family) {
     include { GENERAX_PER_FAMILY } from '../../modules/local/generax_per_family'
@@ -15,6 +14,7 @@ workflow RECONCILE_TREES {
     take:
     species_name_list      // value channel: list of species names
     core_gene_trees        // [ val(meta), path(tree) ]
+    core_original_trees
     core_map_links         // [ val(meta), path(map_link) ]
     core_clean_msas        // [ val(meta), path(msa) ]
     remaining_gene_trees   // [ val(meta), path(tree) ]
@@ -27,51 +27,9 @@ workflow RECONCILE_TREES {
     speciesrax_coverage    // upstream per-species selected-family coverage
 
     main:
-    // Join each core family's mapping and tree, then create bounded
-    // uncompressed shards. With --strategy SKIP, SpeciesRax never reads an
-    // alignment, so excluding alignments avoids staging the largest inputs.
-    ch_speciesrax_family_inputs = core_map_links
-        .join(core_gene_trees)
-
-    def speciesrax_bundle_size = params.speciesrax_bundle_size as int
-    ch_speciesrax_bundle_inputs = ch_speciesrax_family_inputs
-        .map { meta, map_link, gene_tree ->
-            def matcher = meta.og =~ /^OG(\d+)$/
-            if (!matcher.matches()) {
-                throw new IllegalArgumentException("Unexpected orthogroup identifier: ${meta.og}")
-            }
-            def shard_number = (matcher[0][1] as long).intdiv(speciesrax_bundle_size)
-            tuple(String.format('%08d', shard_number), meta, map_link, gene_tree)
-        }
-        .groupTuple()
-        .map { shard_id, metas, map_links, gene_trees ->
-            def families = (0..<metas.size()).collect { index ->
-                [metas[index], map_links[index], gene_trees[index]]
-            }
-            def ordered = families.sort { left, right -> left[0].og <=> right[0].og }
-            tuple(
-                shard_id,
-                ordered.collect { it[1] },
-                ordered.collect { it[2] },
-            )
-        }
-
-    BUNDLE_SPECIESRAX_INPUTS(ch_speciesrax_bundle_inputs)
-
-    //
-    // SPECIESRAX: infer MiniNJ, transfer the trusted root, then estimate final
-    // branch lengths/support while preserving that rooted topology.
-    //
-    SPECIESRAX(
-        BUNDLE_SPECIESRAX_INPUTS.out.archive.collect(),
-        reference_chronogram,
-        species_name_list,
-        params.outgroups,
-        speciesrax_selection,
-        speciesrax_coverage
-    )
-        .speciesrax_tree
-        .set { ch_speciesrax }
+    SPECIES_TREE(species_name_list, core_gene_trees, core_original_trees, core_map_links,
+                 reference_chronogram, speciesrax_selection, speciesrax_coverage)
+    ch_species_tree = SPECIES_TREE.out.tree
 
     // Merge core + remaining for GeneRax
     ch_all_map_links     = core_map_links.concat(remaining_map_links)
@@ -82,7 +40,7 @@ workflow RECONCILE_TREES {
     ch_generax_input = ch_all_map_links
         .join(ch_all_gene_trees)
         .join(ch_all_og_clean_msas)
-        .combine(ch_speciesrax)
+        .combine(ch_species_tree)
 
     // GENERAX_PER_FAMILY: full mode only
     if (params.generax_per_family) {
@@ -98,7 +56,7 @@ workflow RECONCILE_TREES {
         species = GENERAX_PER_SPECIES.out.labeled_species_tree
         trees = GENERAX_PER_SPECIES.out.generax_per_spp_gfts
     } else {
-        TREERECS_RECONCILIATION(ch_speciesrax, scored_families, family_qc, ch_all_map_links, ch_all_og_clean_msas)
+        TREERECS_RECONCILIATION(ch_species_tree, scored_families, family_qc, ch_all_map_links, ch_all_og_clean_msas)
         counts = TREERECS_RECONCILIATION.out.counts
         species_counts = TREERECS_RECONCILIATION.out.species_counts
         coverage = TREERECS_RECONCILIATION.out.coverage
@@ -108,7 +66,7 @@ workflow RECONCILE_TREES {
     }
 
     emit:
-    speciesrax_tree = ch_speciesrax
+    species_tree = ch_species_tree
     event_counts = counts
     species_event_counts = species_counts
     species_coverage = coverage

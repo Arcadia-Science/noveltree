@@ -10,6 +10,8 @@ from pathlib import Path
 
 from Bio import Phylo
 
+from species_tree_support import root_with_support
+
 
 def canonical_taxon(name: str) -> str:
     return name.strip().replace("_", "-").replace(" ", "-")
@@ -128,8 +130,7 @@ def main() -> None:
     # Root on the exact unrooted edge. The selected full-taxon side is a clade
     # in the input representation and may include taxa absent from TimeTree.
     outgroup_targets = [species_terminals[name] for name in sorted(selected_taxa)]
-    species_tree.root_with_outgroup(outgroup_targets, outgroup_branch_length=0.0)
-    species_tree.rooted = True
+    root_with_support(species_tree, outgroup_targets)
 
     observed_sides = root_sides(species_tree, shared, "Rooted species tree")
     if not (
@@ -139,7 +140,7 @@ def main() -> None:
         raise ValueError("Root transfer failed post-root validation")
 
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    Phylo.write(species_tree, args.output, "newick")
+    Phylo.write(species_tree, args.output, "newick", format_confidence="%s", format_branch_length="%1.15g")
 
     with args.qc_output.open("w", newline="") as handle:
         writer = csv.writer(handle, delimiter="\t", lineterminator="\n")

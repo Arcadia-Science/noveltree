@@ -30,7 +30,8 @@ def format_mean(value):
 
 
 def main():
-    if len(sys.argv) != 11:
+    check_coverage = sys.argv[-1] != "--skip-species-tree-coverage"
+    if len(sys.argv) != (11 if check_coverage else 12):
         print(
             f"Usage: {sys.argv[0]} <og_gene_counts.tsv> <samplesheet.csv> "
             "<min_num_seqs> <min_num_spp> <min_prop_spp_for_spptree> "
@@ -237,14 +238,14 @@ def main():
                 }
             )
 
-    if not total_spptree:
+    if check_coverage and not total_spptree:
         raise ValueError("Upstream SpeciesRax filtering retained no gene families")
     missing_species = sorted(
         species
         for species in clean_header[1:]
         if species != "Total" and not selected_species_families[species]
     )
-    if missing_species:
+    if check_coverage and missing_species:
         raise ValueError(
             "Upstream SpeciesRax filtering removed all families for "
             f"{len(missing_species)} species: " + ", ".join(missing_species[:10])

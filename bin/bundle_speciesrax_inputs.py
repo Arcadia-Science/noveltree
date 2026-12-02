@@ -64,7 +64,7 @@ def main():
         for og, tree, mapping in families:
             writer.writerow([og, tree.name, mapping.name])
 
-    with tarfile.open(args.output, "w") as archive:
+    with tarfile.open(args.output, "w", dereference=True) as archive:
         archive.add(manifest_path, arcname=manifest_path.name, recursive=False)
         for _og, tree, mapping in families:
             for path in (tree, mapping):

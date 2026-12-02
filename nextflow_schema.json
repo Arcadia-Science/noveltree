@@ -130,13 +130,21 @@
                 "outgroups": {
                     "type": "string",
                     "default": "none",
-                    "description": "If provided, these taxa manually root the MiniNJ species-tree topology. Otherwise, the root split is transferred from --reference_time_tree or an automatically built TimeTree chronogram. The final SpeciesRax fit preserves the explicit root. This should be a comma-separated string of sample/species IDs corresponding to the samplesheet. Example: \"Genus_species1,Genus_species2\""
+                    "description": "These taxa define the root split on the inferred species tree. Without outgroups, use a reference chronogram when available, or SpeciesRax rooting for ASTRAL-Pro3. This should be a comma-separated string of sample/species IDs corresponding to the samplesheet. Example: \"Genus_species1,Genus_species2\""
                 },
                 "iqtree_fasttree_fallback": {
                     "type": "boolean",
                     "default": true,
                     "description": "If IQ-TREE search fails, infer the topology with FastTree and estimate SH-aLRT and aBayes with IQ-TREE on that fixed topology.",
                     "fa_icon": "fas fa-redo"
+                },
+                "species_tree_method": {
+                    "type": "string", "enum": ["astral-pro3", "speciesrax"], "default": "astral-pro3",
+                    "description": "Species-tree inference method when no dated species tree is supplied."
+                },
+                "dated_species_tree": {
+                    "type": "string", "format": "file-path",
+                    "description": "Rooted, dated Newick or Nexus species tree to use directly."
                 },
                 "reconciliation_method": {
                     "type": "string",
@@ -385,7 +393,7 @@
                 "reference_time_tree": {
                     "type": "string",
                     "default": "none",
-                    "description": "Path to a rooted, ultrametric reference chronogram. Its encoded root split is transferred to the species topology before SpeciesRax and the same tree supplies calibration ages in Zoogle mode. If 'none', one is built from TimeTree.org divergence times.",
+                    "description": "Path to a rooted, ultrametric reference chronogram. Its root split can root the inferred species tree and its dates calibrate that tree in Zoogle mode. Supply --ncbi_email to build a reference automatically when needed.",
                     "fa_icon": "fas fa-tree"
                 },
                 "ncbi_email": {

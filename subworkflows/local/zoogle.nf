@@ -13,7 +13,7 @@ workflow ZOOGLE {
     genetree_fas           // [ val(meta), path(fasta) ]
     all_clean_msas         // [ val(meta), path(msa) ]
     reconcile_trees   // [ val(meta), path(tree) ]
-    speciesrax_tree        // path
+    species_tree        // path
     species_name_list      // value channel
     ref_species            // string value
     orthologs              // [ val(meta), path(tsv) ]
@@ -33,12 +33,12 @@ workflow ZOOGLE {
     PROTEIN_PROPERTIES(ch_physchem_input)
 
     //
-    TIME_CALIBRATE_SPECIES_TREE(
-        speciesrax_tree,
-        reference_tree,
-        params.time_calibration_method,
-        params.age_bracket
-    )
+    if (params.dated_species_tree) {
+        dated_species = species_tree
+    } else {
+        TIME_CALIBRATE_SPECIES_TREE(species_tree, reference_tree, params.time_calibration_method, params.age_bracket)
+        dated_species = TIME_CALIBRATE_SPECIES_TREE.out.calibrated_tree
+    }
 
     //
     // DATE_GENE_FAMILY_TREES: time-calibrate gene family trees using
@@ -46,7 +46,7 @@ workflow ZOOGLE {
     //
     ch_dating_input = reconcile_trees
         .join(all_clean_msas)
-        .combine(TIME_CALIBRATE_SPECIES_TREE.out.calibrated_tree)
+        .combine(dated_species)
 
     DATE_GENE_FAMILY_TREES(ch_dating_input, params.age_bracket)
 
@@ -96,5 +96,5 @@ workflow ZOOGLE {
     ZOOGLE_ANALYSIS(ch_zoogle_with_rels, ref_species)
 
     emit:
-    calibrated_tree = TIME_CALIBRATE_SPECIES_TREE.out.calibrated_tree
+    calibrated_tree = dated_species
 }

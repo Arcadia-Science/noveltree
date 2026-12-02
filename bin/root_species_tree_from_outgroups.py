@@ -9,6 +9,8 @@ from pathlib import Path
 
 from Bio import Phylo
 
+from species_tree_support import root_with_support
+
 
 def canonical(name: str) -> str:
     return name.strip().replace("_", "-").replace(" ", "-")
@@ -52,8 +54,7 @@ def main() -> None:
         targets = target.get_terminals()
     else:
         targets = [tips[name] for name in sorted(outgroups)]
-    tree.root_with_outgroup(targets, outgroup_branch_length=0.0)
-    tree.rooted = True
+    root_with_support(tree, targets)
 
     root_children = list(tree.root.clades)
     if len(root_children) != 2:
@@ -64,7 +65,7 @@ def main() -> None:
     ]
     if outgroups not in observed:
         raise ValueError("Outgroup root split failed post-root validation")
-    Phylo.write(tree, args.output, "newick")
+    Phylo.write(tree, args.output, "newick", format_confidence="%s", format_branch_length="%1.15g")
 
     with args.qc_output.open("w", newline="") as handle:
         writer = csv.writer(handle, delimiter="\t", lineterminator="\n")

@@ -81,7 +81,7 @@ process ORTHOFINDER_MCL {
             ${params.speciesrax_min_species_occupancy} \\
             ${params.speciesrax_max_mean_copies} \\
             ${params.speciesrax_max_copies_per_species} \\
-            ${params.speciesrax_max_total_leaves_factor}
+            ${params.speciesrax_max_total_leaves_factor} ${params.dated_species_tree ? '--skip-species-tree-coverage' : ''}
 
         # Move filtered FASTAs into separate directories
         msa_dir=OrthoFinder/Results_Inflation_${mcl_inflation}/Orthogroup_Sequences

@@ -68,13 +68,15 @@ if ((params.align_tier1_max as int) < 1) {
 if (params.aligner == 'adaptive' && (params.align_tier2_max as int) < (params.align_tier1_max as int)) {
     exit 1, 'Adaptive alignment thresholds must satisfy 1 <= --align_tier1_max <= --align_tier2_max'
 }
-// A trusted root is required before SpeciesRax. Zoogle also reuses this exact
-// chronogram for dating, so root inference and calibration cannot disagree.
-def needs_reference_chronogram = params.zoogle || params.outgroups == 'none'
-if (needs_reference_chronogram && (!params.reference_time_tree || params.reference_time_tree == 'none')) {
-    if (!params.ncbi_email || params.ncbi_email == 'none') {
-        exit 1, 'Species-tree rooting requires --outgroups, --reference_time_tree, or --ncbi_email to auto-build a rooted TimeTree chronogram. SpeciesRax no longer guesses the root with --si-strategy REROOT.'
-    }
+if (!(params.species_tree_method in ['astral-pro3', 'speciesrax'])) {
+    exit 1, '--species_tree_method must be astral-pro3 or speciesrax'
+}
+def has_reference = params.reference_time_tree && params.reference_time_tree != 'none'
+def has_email = params.ncbi_email && params.ncbi_email != 'none'
+def needs_reference_chronogram = !params.dated_species_tree && (params.zoogle ||
+    (params.outgroups == 'none' && (has_reference || has_email || params.species_tree_method == 'speciesrax')))
+if (needs_reference_chronogram && !has_reference && !has_email) {
+    exit 1, 'Supply --reference_time_tree or --ncbi_email for calibration or reference rooting, or supply --dated_species_tree.'
 }
 
 /*
@@ -128,13 +130,10 @@ workflow NOVELTREE {
     species_name_list   = ch_renamed_prots.collect { it[0].id }
     complete_prots_list = ch_renamed_prots.collect { it[1] }
 
-    // Prepare the trusted chronogram once, before reconciliation. When no
-    // explicit outgroup is supplied, its encoded root split roots the
-    // MiniNJ topology passed to the final SpeciesRax fit. Zoogle later uses the
-    // same file for calibration ages.
+    // Reuse one reference for root transfer and, when requested, Zoogle calibration.
     if (needs_reference_chronogram) {
         if (!params.reference_time_tree || params.reference_time_tree == 'none') {
-            ch_species_names_file = species_name_list
+            ch_species_names_file = species_name_list.flatten()
                 .collectFile(name: 'species_names.txt', newLine: true)
             BUILD_REFERENCE_CHRONOGRAM(ch_species_names_file, params.ncbi_email)
             ch_reference_tree = BUILD_REFERENCE_CHRONOGRAM.out.chronogram
@@ -195,6 +194,7 @@ workflow NOVELTREE {
     RECONCILE_TREES(
         species_name_list,
         SPECIESTREE_GENE_FAMILIES.out.phylogeny,
+        SPECIESTREE_GENE_FAMILIES.out.original_phylogeny,
         SPECIESTREE_GENE_FAMILIES.out.map_link,
         SPECIESTREE_GENE_FAMILIES.out.cleaned_msas,
         REMAINING_GENE_FAMILIES.out.phylogeny,
@@ -222,7 +222,7 @@ workflow NOVELTREE {
             INFER_ORTHOGROUPS.out.genetree_fas,
             RECONCILE_TREES.out.all_clean_msas,
             RECONCILE_TREES.out.reconcile_trees,
-            RECONCILE_TREES.out.speciesrax_tree,
+            RECONCILE_TREES.out.species_tree,
             species_name_list,
             ref_species,
             RECONCILIATION_SUMMARIES.out.orthologs,
