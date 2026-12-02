@@ -39,8 +39,14 @@ def test_supported_gene_trees_and_fallback(tmp_path, search):
     if search == 'fast':
         families.append('OGtimeout')
     for family in families:
-        (fixtures / f'{family}.fa').write_text(alignment)
-        (stored / f'{family}_famsa.fa').write_text(alignment)
+        family_alignment = alignment
+        if family == 'OGfailure':
+            # Three identical proteins force FastTree to return a multifurcation.
+            lines = alignment.splitlines()
+            lines[3] = lines[5] = lines[1]
+            family_alignment = '\n'.join(lines) + '\n'
+        (fixtures / f'{family}.fa').write_text(family_alignment)
+        (stored / f'{family}_famsa.fa').write_text(family_alignment)
         (fixtures / f'{family}.map.link').write_text(mapping)
         (maps / f'{family}_map.link').write_text(mapping)
 
@@ -73,7 +79,11 @@ def test_supported_gene_trees_and_fallback(tmp_path, search):
         assert '/' not in ready
         if method == 'ft':
             native = trees / 'original/fasttree_native' / f'{prefix}_ft.newick'
-            assert internal_splits(native.read_text()) == internal_splits(original)
+            native_splits = internal_splits(native.read_text())
+            if family == 'OGfailure':
+                assert native_splits < internal_splits(original)
+            else:
+                assert native_splits == internal_splits(original)
         event = trees / 'fallback_events' / f'{family}.tsv'
         assert event.exists() == failed
         if family == 'OGtimeout':
