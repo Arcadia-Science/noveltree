@@ -231,8 +231,9 @@ Alternatively, you can use the test dataset provided by Arcadia Science [here](h
 | `test_run` | `false` | Restrict analysis to gene families containing all species for fast smoke testing |
 | `test_run_mcl` | `false` | Enable MCL inflation parameter testing on species with UniProt accessions. When false, uses `--mcl_inflation` directly |
 | `preprocess` | `false` | Enable built-in proteome preprocessing (TransDecoder, isoform filtering, min length, redundancy removal) |
-| `simplified` | `true` | Enable simplified mode (skip BUSCO, per-species GeneRax EVAL only) |
+| `simplified` | `true` | Enable simplified mode (skip BUSCO and supplementary per-family GeneRax) |
 | `busco` | `false` | Enable BUSCO quality assessment (full mode only) |
+| `reconciliation_method` | `treerecs` | Reconcile each family using Treerecs or GeneRax (`generax`). Use a fresh output directory when changing the backend or support criterion. |
 | `generax_per_family` | `false` | Enable per-family GeneRax analysis (full mode only) |
 
 ### Orthology & Filtering
@@ -365,11 +366,11 @@ When applying NovelTree to the dataset used in [the associated pub](https://doi.
 11. `BUILD_REFERENCE_CHRONOGRAM`: When no explicit outgroup is provided, load a user-supplied rooted chronogram or build one from TimeTree.org. Zoogle mode reuses this exact tree for calibration.
 12. `SPECIESRAX`: Infer the MiniNJ topology under MPI, transfer the encoded root split of the trusted chronogram (or explicit outgroups) onto that exact topology, then estimate branch lengths and quartet support under a duplication/loss model with [`SpeciesRax`](https://github.com/BenoitMorel/GeneRax/wiki/SpeciesRax). The final pass uses `--si-strategy SKIP`, so SpeciesRax preserves the transferred root. Core trees and mappings are validated and staged in bounded uncompressed shards, and alignments are omitted because gene-tree optimization is disabled.
 13. `GENERAX_PER_FAMILY` _(full mode only)_: Reconcile gene family trees with the species tree, inferring rates of gene duplication and loss using [`GeneRax`](https://github.com/BenoitMorel/GeneRax) under the per-family model (rates are constant across all species/branches)
-14. `GENERAX_PER_SPECIES`: Reconcile gene family trees with the species tree, inferring rates of gene duplication and loss using [`GeneRax`](https://github.com/BenoitMorel/GeneRax) under the per-species model (each species/branch has own rates). Uses SPR strategy in full mode, EVAL strategy in simplified/zoogle modes.
-15. `PARSE_PHYLOHOGS`: Parse ortholog/paralog relationships and HOG membership from GeneRax reconciliation output
-16. `PHYLO_PROFILES`: Generate phylogenetic profiles from each family's small GeneRax event and coverage files, summarizing gene duplication, loss, and speciation events across species and gene families
+14. **Family reconciliation.** Treerecs uses the rooted species tree and the selected branch support (aBayes 85 or SH-aLRT 80 on a 0–100 scale) to root and correct each family tree. It returns one history with duplication cost 2 and loss cost 1. RAxML-NG fits branch lengths on that topology using the cleaned alignment. The two edges incident to the reconciled root each receive half the fitted unrooted edge length. With `--reconciliation_method generax`, `GENERAX_PER_SPECIES` runs instead. Reconcile gene family trees with the species tree, inferring rates of gene duplication and loss using [`GeneRax`](https://github.com/BenoitMorel/GeneRax) under the per-species model (each species/branch has own rates). Uses SPR strategy in full mode, EVAL strategy in simplified/zoogle modes.
+15. `PARSE_PHYLOHOGS`: Parse ortholog/paralog relationships and HOG membership from the selected reconciliation output
+16. `PHYLO_PROFILES`: Generate phylogenetic profiles from each family's event and coverage files, summarizing gene duplication, loss, and speciation events across species and gene families
 17. `TIME_CALIBRATE_SPECIES_TREE` _(zoogle mode only)_: Validate that the SpeciesRax root still matches the shared reference chronogram, then time-calibrate it using treePL penalized likelihood
-18. `DATE_GENE_FAMILY_TREES` _(zoogle mode only)_: Time-calibrate gene family trees using speciation node ages from the dated species tree. Only speciation nodes from GeneRax reconciliation are used as calibration points.
+18. `DATE_GENE_FAMILY_TREES` _(zoogle mode only)_: Time-calibrate gene family trees using speciation node ages from the dated species tree. Only speciation nodes from reconciliation are used as calibration points.
 19. `PROTEIN_PROPERTIES` _(zoogle mode only)_: Calculate amino acid composition and physicochemical properties for all gene families
 20. `ZOOGLE` _(zoogle mode only)_: Calculate phylogenetically-corrected protein distances using Mahalanobis distances and permutation tests
 
@@ -556,13 +557,13 @@ GeneRax consume these audited copies from `gene_family_trees/reconciliation_read
 
 #### 12. [`PARSE_PHYLOHOGS`](../modules/local/parse_phylohogs.nf):
 
-- Extracts ortholog/paralog pairs and hierarchical orthogroup (HOG) membership from GeneRax reconciliation output
-- Inputs: GeneRax `_reconciliated.nhx` file + GeneRax-labeled species tree
+- Extracts ortholog/paralog pairs and hierarchical orthogroup (HOG) membership from the selected reconciliation output
+- Inputs: `_reconciliated.nhx` file + labeled species tree
 - Outputs: `{OG}_orthologs.tsv`, `{OG}_paralogs.tsv`, `{OG}_hog_membership.tsv`, `spp_tree_node_lookup.tsv`
 
 #### 13. [`PHYLO_PROFILES`](../modules/local/phylo_profiles.nf):
 
-- Generates phylogenetic profiles from GeneRax per-species reconciliation outputs
+- Generates phylogenetic profiles from branch event counts and species coverage
 - Summarizes gene duplication, loss, and speciation events across species
 - No parameters required
 
@@ -586,7 +587,7 @@ GeneRax consume these audited copies from `gene_family_trees/reconciliation_read
 #### 15. [`DATE_GENE_FAMILY_TREES`](../modules/local/date_gene_family_trees.nf) _(zoogle mode only)_:
 
 - Time-calibrates gene family trees using speciation node ages from the dated species tree
-- Uses GeneRax reconciliation output (`_events.newick`) to identify speciation nodes — only speciation events are used as calibration points (duplications are excluded)
+- Uses the reconciled gene tree to identify speciation nodes — only speciation events are used as calibration points (duplications are excluded)
 - Internal node labels (S/D) are stripped before dating to avoid confusing treePL
 - Uses treePL with fixed `smooth=10` (no cross-validation pass) to avoid CV instability on large gene trees
 - Calibration ages use `age_bracket` (default ±20%) around species tree node ages

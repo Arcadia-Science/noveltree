@@ -69,8 +69,8 @@ NovelTree supports three workflow modes to accommodate different use cases and c
 | BUSCO quality assessment     |    ✓     |     ✗      |    ✗     |
 | Default aligner              | MAFFT → NT-MAGUS-EMMA | MAFFT → NT-MAGUS-EMMA | MAFFT → NT-MAGUS-EMMA |
 | Per-family GeneRax           |    ✓     |     ✗      |    ✗     |
-| Per-species GeneRax          |    ✓     |     ✓      |    ✓     |
-| GeneRax strategy             |   SPR    |    EVAL    |   EVAL   |
+| Default family reconciliation | Treerecs | Treerecs | Treerecs |
+| Optional GeneRax strategy             |   SPR    |    EVAL    |   EVAL   |
 | Phylogenetic profiles        |    ✓     |     ✓      |    ✓     |
 | Physicochemical properties   |    ✗     |     ✗      |    ✓     |
 | Time-calibrated species tree |    ✗     |     ✗      |    ✓     |
@@ -90,7 +90,7 @@ nextflow run . -profile docker --input samplesheet.csv --outdir results
 
 ### Simplified Mode (Default)
 
-A streamlined variant optimized for large datasets. Skips BUSCO quality assessment, runs only per-species GeneRax with the faster EVAL strategy, and skips per-family GeneRax analysis.
+A streamlined variant optimized for large datasets. Skips BUSCO quality assessment, uses Treerecs to infer duplication and loss events in each family.
 
 ```bash
 nextflow run . -profile docker,simplified --input samplesheet.csv --outdir results
@@ -206,7 +206,7 @@ The `bin/zoogle/` directory contains code vendored from the [2024-organismal-sel
 1. **Orthology inference** — OrthoFinder normalizes sequence similarity scores and clusters proteins into gene families via MCL. An optional test step selects the best MCL inflation parameter using InterPro domain coherence (COGEQC).
 2. **Alignment & trimming** — MAFFT L-INS-i through 200 proteins, then NT-MAGUS-EMMA with FAMSA fallback, trimmed with ClipKIT.
 3. **Tree inference** — Gene family trees via IQ-TREE 3 fast search with SH-aLRT and aBayes branch support. If the search fails, FastTree supplies the topology. IQ-TREE estimates branch support on every FastTree gene-family topology. Species tree via SpeciesRax (and optionally Asteroid).
-4. **Reconciliation** — GeneRax reconciles gene/species trees, estimating duplication and loss rates. Ortholog/paralog relationships and HOGs are parsed from reconciliation output.
+4. **Reconciliation** — Treerecs roots each gene tree against the species tree and resolves weakly supported branches under a duplication/loss model. RAxML-NG fits substitution lengths on the resulting topology. Ortholog/paralog relationships and HOGs are parsed from reconciliation output.
 5. **Phylogenetic profiles** — Species × gene-family matrices of duplication, loss, and speciation events per species-tree node per gene family.
 6. **Zoogle analyses** _(zoogle mode)_ — Physicochemical protein properties, time-calibrated trees, and phylogenetically-corrected protein distances for organism prioritization.
 
@@ -234,7 +234,7 @@ flowchart TD
     GT2 --> RECON
     subgraph RECON["RECONCILE_TREES"]
         direction LR
-        AST["Asteroid<br/><i>(optional)</i>"] --> SRAX["SpeciesRax"] --> GRAX["GeneRax<br/>per-species<br/>(+ per-family<br/>in full mode)"]
+        AST["Asteroid<br/><i>(optional)</i>"] --> SRAX["SpeciesRax"] --> GRAX["Treerecs (default)<br/>or GeneRax"]
     end
 
     RECON --> SUMM
@@ -370,10 +370,11 @@ flowchart TD
     ALL --> GRAX_F{"Per-family<br/>GeneRax?<br/>(full mode)"}
     GRAX_F -.->|yes| PF["GENERAX_PER_FAMILY<br/>SPR strategy"]
 
-    SPP --> GRAX_S["GENERAX_PER_SPECIES<br/>SPR (full) / EVAL (simplified)"]
+    SPP --> GRAX_S["Treerecs (default) or GeneRax"]
+    GRAX_S -->|Treerecs topology| FIT["RAxML-NG fixed-topology length fit"]
     ALL --> GRAX_S
 
-    GRAX_S --> OUT["Reconciled trees<br/>Event counts · Species rates<br/>NHX files · Labeled species tree"]
+    GRAX_S --> OUT["Reconciled trees<br/>Duplication and loss counts<br/>NHX files · Labeled species tree"]
 ```
 
 </details>
@@ -395,7 +396,7 @@ flowchart TD
     REF --> TCAL
     TCAL --> DATED_SPP["Dated species tree"]
 
-    GFT["GeneRax gene<br/>family trees"] --> DATE["DATE_GENE_FAMILY_TREES<br/>Speciation-only calibrations"]
+    GFT["Reconciled gene<br/>family trees"] --> DATE["DATE_GENE_FAMILY_TREES<br/>Speciation-only calibrations"]
     DATED_SPP --> DATE
     DATE --> DATED_GFT["Dated gene family trees"]
 
