@@ -509,7 +509,7 @@ Use `--dated_species_tree dated.nwk` to carry an existing chronogram directly in
 
 The pinned Linux ASTRAL-Pro3 executable requires an x86-64-v3 CPU.
 
-With the default inferred route, `--reference_time_tree` provides a root split and, in Zoogle mode, reference dates. Set `--ncbi_email` to build that reference if needed. Zoogle requires a calibration reference when inferring the species tree. The original substitution lengths and local posterior probabilities are retained when the inferred tree is rerooted.
+With the default inferred route, `--reference_time_tree` provides a root split and, in Zoogle mode, reference dates. Set `--ncbi_email` to build that reference if needed. Zoogle requires a calibration reference when inferring the species tree. When neither an outgroup nor a reference is available, SpeciesRax uses its undated duplication, transfer, and loss model (`UndatedDTL`) to choose the root on the fixed ASTRAL-Pro3 tree. The original substitution lengths and local posterior probabilities are retained when the inferred tree is rerooted.
 
 #### 8. MiniNJ initialization (explicit SpeciesRax inference)
 

@@ -58,7 +58,7 @@ process ROOT_ASTRAL_TREE {
     for archive in speciesrax_inputs_*.tar; do tar -xf "\$archive"; done
     awk -F '\t' 'BEGIN{print "[FAMILIES]"} FNR>1 {print "- " \$1 "\\nstarting_gene_tree = " \$2 "\\nmapping = " \$3}' speciesrax_inputs_*.tsv > families.txt
     mpiexec --allow-run-as-root --use-hwthread-cpus -np ${task.cpus} generax \
-        --species-tree '${tree}' --families families.txt --strategy SKIP --rec-model UndatedDL \
+        --species-tree '${tree}' --families families.txt --strategy SKIP --rec-model UndatedDTL \
         --si-strategy REROOT --do-not-reconcile --prefix rooted
     side=\$(python3 -c 'from Bio import Phylo; print(",".join(n.name for n in Phylo.read("rooted/species_trees/inferred_species_tree.newick","newick").root.clades[0].get_terminals()))')
     root_species_tree_from_outgroups.py --species-tree '${tree}' \
