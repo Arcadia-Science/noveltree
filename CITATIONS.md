@@ -86,6 +86,8 @@
 
   > Morel B, Kozlov AM, Stamatakis A, Szöllősi GJ. (2020). GeneRax: a tool for species-tree-aware maximum likelihood-based gene family tree inference under gene duplication, transfer, and loss. https://doi.org/10.1093/molbev/msaa141
 
+- [ASTER: ASTRAL-Pro3 and CASTLES-Pro](https://github.com/chaoszhang/ASTER)
+
 - [SpeciesRax](https://doi.org/10.1093/molbev/msab365)
 
   > Morel B, Schade P, Lutteropp S, Williams TA, Szöllősi GJ, Stamatakis A. (2022). SpeciesRax: a tool for maximum likelihood species tree inference from gene family trees under duplication, transfer, and loss. https://doi.org/10.1093/molbev/msab365

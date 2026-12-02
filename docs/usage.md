@@ -244,11 +244,13 @@ Alternatively, you can use the test dataset provided by Arcadia Science [here](h
 | `min_num_spp_per_og` | `4` | Minimum number of species a gene family must contain for phylogenetic inference |
 | `min_prop_spp_for_spptree` | `0.50` | Minimum proportion of species for inclusion in species tree inference |
 | `max_copy_num_spp_tree` | `10` | Maximum per-species gene copy number for species tree inference |
+| `species_tree_method` | `astral-pro3` | Infer the topology and substitution lengths from selected gene trees. Use `speciesrax` for MiniNJ and SpeciesRax. |
+| `dated_species_tree` | — | Use a rooted dated Newick or Nexus tree directly for reconciliation and gene-tree dating. |
 | `speciesrax_bundle_size` | `128` | Numeric orthogroup IDs per uncompressed SpeciesRax tree/mapping staging shard |
-| `speciesrax_min_species_occupancy` | `0.50` | Upstream minimum fraction of represented species for SpeciesRax routing |
-| `speciesrax_max_mean_copies` | `4.0` | Upstream maximum mean copies among represented species for SpeciesRax routing |
-| `speciesrax_max_copies_per_species` | `8` | Upstream maximum copies in any one species for SpeciesRax routing |
-| `speciesrax_max_total_leaves_factor` | `4.0` | Upstream maximum family leaves as a multiple of the species count for SpeciesRax routing |
+| `speciesrax_min_species_occupancy` | `0.50` | Upstream minimum fraction of represented species for species-tree inference |
+| `speciesrax_max_mean_copies` | `4.0` | Upstream maximum mean copies among represented species for species-tree inference |
+| `speciesrax_max_copies_per_species` | `8` | Upstream maximum copies in any one species for species-tree inference |
+| `speciesrax_max_total_leaves_factor` | `4.0` | Upstream maximum family leaves as a multiple of the species count for species-tree inference |
 | `min_protein_length` | `50` | Minimum amino acid sequence length during preprocessing (only when `--preprocess` enabled) |
 
 ### Alignment
@@ -271,7 +273,7 @@ Alternatively, you can use the test dataset provided by Arcadia Science [here](h
 | `tree_search` | `"fast"` | IQ-TREE 3 search. `fast` uses `--fast` at every size; `full` uses the standard search. `adaptive` uses standard search through 200 input proteins, then fast search through the configured ceiling. |
 | `tree_iqtree_max` | `50000` | Adaptive search only: larger families go directly to FastTree. |
 | `tree_model` | `"LG+F+G4"` | Amino acid substitution model for phylogenetic inference |
-| `outgroups` | — | Comma-separated species IDs for manual rooting of the Asteroid species tree. If set, SpeciesRax estimates branch lengths on this tree |
+| `outgroups` | — | Comma-separated species IDs defining an outgroup split on the inferred species tree |
 | `iqtree_fasttree_fallback` | `true` | Automatically fall back to FastTree for IQ-TREE failures |
 
 ### Time Calibration (Zoogle Mode)
@@ -364,12 +366,12 @@ When applying NovelTree to the dataset used in [the associated pub](https://doi.
 9. `TRIM_SEQS` _(optional)_: Trim uninformative/memory-consuming/gappy segments of alignments with either [`CIAlign`](https://github.com/KatyBrown/CIAlign) or [`ClipKit`](https://jlsteenwyk.com/ClipKIT/)
 10. `INFER_TREES`: Infer gene family trees using either [`IQ-TREE`](http://www.iqtree.org/) (default) or [`FastTree2`](http://www.microbesonline.org/fasttree/)
 11. `BUILD_REFERENCE_CHRONOGRAM`: When no explicit outgroup is provided, load a user-supplied rooted chronogram or build one from TimeTree.org. Zoogle mode reuses this exact tree for calibration.
-12. `SPECIESRAX`: Infer the MiniNJ topology under MPI, transfer the encoded root split of the trusted chronogram (or explicit outgroups) onto that exact topology, then estimate branch lengths and quartet support under a duplication/loss model with [`SpeciesRax`](https://github.com/BenoitMorel/GeneRax/wiki/SpeciesRax). The final pass uses `--si-strategy SKIP`, so SpeciesRax preserves the transferred root. Core trees and mappings are validated and staged in bounded uncompressed shards, and alignments are omitted because gene-tree optimization is disabled.
+12. **Species tree.** ASTRAL-Pro3 infers a topology from the selected multi-copy gene trees. CASTLES-Pro estimates branch lengths in substitutions per site. NovelTree roots the tree using the explicit outgroup first, otherwise the supplied or automatically built reference chronogram, otherwise SpeciesRax. The dated-tree input bypasses inference and rooting.
 13. `GENERAX_PER_FAMILY` _(full mode only)_: Reconcile gene family trees with the species tree, inferring rates of gene duplication and loss using [`GeneRax`](https://github.com/BenoitMorel/GeneRax) under the per-family model (rates are constant across all species/branches)
 14. **Family reconciliation.** Treerecs uses the rooted species tree and the selected branch support (aBayes 85 or SH-aLRT 80 on a 0–100 scale) to root and correct each family tree. It returns one history with duplication cost 2 and loss cost 1. RAxML-NG fits branch lengths on that topology using the cleaned alignment. The two edges incident to the reconciled root each receive half the fitted unrooted edge length. With `--reconciliation_method generax`, `GENERAX_PER_SPECIES` runs instead. Reconcile gene family trees with the species tree, inferring rates of gene duplication and loss using [`GeneRax`](https://github.com/BenoitMorel/GeneRax) under the per-species model (each species/branch has own rates). Uses SPR strategy in full mode, EVAL strategy in simplified/zoogle modes.
 15. `PARSE_PHYLOHOGS`: Parse ortholog/paralog relationships and HOG membership from the selected reconciliation output
 16. `PHYLO_PROFILES`: Generate phylogenetic profiles from each family's event and coverage files, summarizing gene duplication, loss, and speciation events across species and gene families
-17. `TIME_CALIBRATE_SPECIES_TREE` _(zoogle mode only)_: Validate that the SpeciesRax root still matches the shared reference chronogram, then time-calibrate it using treePL penalized likelihood
+17. `TIME_CALIBRATE_SPECIES_TREE` _(zoogle mode only)_: Validate that the inferred root still matches the shared reference chronogram, then time-calibrate it using treePL penalized likelihood
 18. `DATE_GENE_FAMILY_TREES` _(zoogle mode only)_: Time-calibrate gene family trees using speciation node ages from the dated species tree. Only speciation nodes from reconciliation are used as calibration points.
 19. `PROTEIN_PROPERTIES` _(zoogle mode only)_: Calculate amino acid composition and physicochemical properties for all gene families
 20. `ZOOGLE` _(zoogle mode only)_: Calculate phylogenetically-corrected protein distances using Mahalanobis distances and permutation tests
@@ -499,7 +501,17 @@ If primary alignment fails in default or adaptive mode, NovelTree sends the orig
 - Whenever FastTree infers a gene-family tree, IQ-TREE fits branch lengths and calculates SH-aLRT and aBayes on a fixed topology using the same alignment and configured protein model. Multifurcations are first resolved with a fixed random seed (20261029), retaining all original splits. Added branches carry their measured IQ-TREE support so reconciliation can collapse them at the chosen threshold. This includes explicit FastTree runs, adaptive routing, and failure fallback. If scoring fails, already submitted tasks can finish before the workflow exits. The native FastTree tree is saved for reuse. Alignment guide trees are internal to the aligner.
 - [IQ-TREE documentation](http://www.iqtree.org/)
 
-#### 8. MiniNJ initialization
+#### Species tree inputs
+
+The samplesheet must contain at least two distinct species.
+
+Use `--dated_species_tree dated.nwk` to carry an existing chronogram directly into reconciliation and Zoogle dating. Supply one rooted, bifurcating, ultrametric tree containing exactly the analysis species, with finite nonnegative lengths in time units (millions of years for Zoogle). Tip names follow the samplesheet's space/underscore-to-hyphen convention. NovelTree skips reference-tree construction, species-tree inference, rerooting and species-tree calibration on this route. Use a fresh output directory when changing the species tree or inference settings.
+
+The pinned Linux ASTRAL-Pro3 executable requires an x86-64-v3 CPU.
+
+With the default inferred route, `--reference_time_tree` provides a root split and, in Zoogle mode, reference dates. Set `--ncbi_email` to build that reference if needed. Zoogle requires a calibration reference when inferring the species tree. The original substitution lengths and local posterior probabilities are retained when the inferred tree is rerooted.
+
+#### 8. MiniNJ initialization (explicit SpeciesRax inference)
 
 MiniNJ is run inside [`SPECIESRAX`](../modules/local/speciesrax.nf) as an
 initialization-only pass. It uses all selected core gene trees under MPI, with
