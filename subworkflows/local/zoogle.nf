@@ -36,7 +36,8 @@ workflow ZOOGLE {
     if (params.dated_species_tree) {
         dated_species = species_tree
     } else {
-        TIME_CALIBRATE_SPECIES_TREE(species_tree, reference_tree, params.time_calibration_method, params.age_bracket)
+        TIME_CALIBRATE_SPECIES_TREE(file("${projectDir}/bin/zoogle/time_calibrate_species_tree.R"),
+                                    species_tree, reference_tree, params.time_calibration_method, params.age_bracket)
         dated_species = TIME_CALIBRATE_SPECIES_TREE.out.calibrated_tree
     }
 

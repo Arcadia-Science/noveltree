@@ -166,9 +166,26 @@ for (i in seq_len(ref_pruned$Nnode)) {
   spp_desc_shared <- intersect(spp_desc_all, shared_species)
   is_concordant <- setequal(desc_tips, spp_desc_shared)
 
-  # Pick two representative tips
+  # The dating programs identify this node by a pair of tips. Under
+  # discordance, the reference endpoints can share a younger target ancestor.
   tipA <- desc_tips[1]
   tipB <- desc_tips[length(desc_tips)]
+  if (getMRCA(species_tree, c(tipA, tipB)) != spp_mrca) {
+    children <- species_tree$edge[species_tree$edge[, 1] == spp_mrca, 2]
+    for (child in children) {
+      child_tips <- if (child <= length(species_tree$tip.label)) {
+        species_tree$tip.label[child]
+      } else {
+        species_tree$tip.label[unlist(Descendants(species_tree, child, type = "tips"))]
+      }
+      candidates <- intersect(desc_tips, child_tips)
+      if (length(candidates) && !(tipA %in% child_tips)) {
+        tipB <- candidates[1]
+        break
+      }
+    }
+    stopifnot(getMRCA(species_tree, c(tipA, tipB)) == spp_mrca)
+  }
 
   calibrations <- rbind(calibrations, data.frame(
     spp_mrca = spp_mrca,

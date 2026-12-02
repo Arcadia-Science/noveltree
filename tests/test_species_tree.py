@@ -136,3 +136,31 @@ def test_supplied_tree_allows_no_inference_families(tmp_path):
     assert result.returncode and "retained no gene families" in result.stderr
     subprocess.run([*command, "--skip-species-tree-coverage"], cwd=tmp_path, check=True)
     assert "OG1" in (tmp_path / "genetree_core_ogs_counts.csv").read_text()
+
+
+@CONTAINER_TESTS
+@pytest.mark.parametrize("method", ["treePL", "PATHd8"])
+def test_calibration_pair_identifies_the_target_ancestor(tmp_path, method):
+    target = tmp_path / "target.nwk"
+    target.write_text("((((A:0.1,X:0.1):0.1,C:0.2):0.2,B:0.4):0.6,D:1);")
+    reference = tmp_path / "reference.nwk"
+    reference.write_text("(((A:2,B:2):2,C:4):6,D:10);")
+    results = tmp_path / "results"
+    invoke(tmp_path, "date_species_tree.nf", results,
+           ["--target", str(target), "--reference", str(reference), "--method", method])
+    tree = Phylo.read(target, "newick")
+    intended = tree.common_ancestor("A", "B", "C")
+    assert tree.common_ancestor("A", "C") is not intended
+    if method == "treePL":
+        config, = (tmp_path / "work").rglob("spp_tree_treepl_final.config")
+        lines = config.read_text().splitlines()
+        name, = [line.split()[2] for line in lines if line.startswith("min =") and
+                 float(line.split()[3]) == pytest.approx(3.2)]
+        pair, = [line.split()[3:] for line in lines if line.startswith(f"mrca = {name} ")]
+    else:
+        config, = (tmp_path / "work").rglob("spp_tree_pathd8_input.txt")
+        line, = [line for line in config.read_text().splitlines() if "fixage=4;" in line]
+        pair = line.removeprefix("mrca: ").split(", ")[:2]
+    assert set(pair) <= {"A", "B", "C"}
+    assert tree.common_ancestor(pair) is intended
+    assert (results / "species_trees/time_calibrated/time_calibrated_species_tree.newick").is_file()

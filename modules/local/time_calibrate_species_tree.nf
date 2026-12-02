@@ -7,6 +7,7 @@ process TIME_CALIBRATE_SPECIES_TREE {
     storeDir "${params.outdir}/species_trees/time_calibrated"
 
     input:
+    path calibration_script
     path species_tree       // Species tree from SpeciesRax (Newick format)
     path reference_tree     // User-provided time-calibrated reference tree (Newick format)
     val calibration_method  // Method for time calibration: "treePL" or "PATHd8"
@@ -25,7 +26,7 @@ process TIME_CALIBRATE_SPECIES_TREE {
     # Run the R script to time-calibrate the species tree
     # The R script normalizes reference tree tips to hyphens internally,
     # so the output already uses the pipeline's hyphen convention.
-    time_calibrate_species_tree.R \\
+    Rscript "${calibration_script}" \\
         ${species_tree} \\
         ${reference_tree} \\
         time_calibrated_species_tree.newick \\
