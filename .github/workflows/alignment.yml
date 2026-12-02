@@ -18,6 +18,10 @@ on:
       - 'bin/treerecs_products.py'
       - 'bin/restore_reconciliation_lengths.py'
       - 'tests/test_treerecs*.py'
+      - 'tests/test_species_tree.py'
+      - 'subworkflows/local/species_tree.nf'
+      - 'modules/local/astral_pro3.nf'
+      - 'bin/*species_tree*.py'
       - 'tests/integration/**'
       - 'tests/test_alignment_container.py'
       - '.github/workflows/alignment.yml'
@@ -31,7 +35,7 @@ jobs:
           version: '25.10.4'
       - run: docker pull arcadiascience/nt_magus_emma:1.0.2@sha256:9d4d50708ee665d9ebe991290879960db22f38617ff97a6915e934cda2e35eba
       - run: python -m pip install pytest biopython
-      - run: python -m pytest -q tests/test_alignment_container.py tests/test_gene_trees_container.py tests/test_treerecs_container.py tests/test_treerecs_products.py
+      - run: python -m pytest -q tests/test_alignment_container.py tests/test_gene_trees_container.py tests/test_treerecs_container.py tests/test_treerecs_products.py tests/test_species_tree.py
         env:
           RUN_DOCKER_TESTS: '1'
       - name: Show failed alignment tasks
