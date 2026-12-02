@@ -2,13 +2,13 @@
 
 # date_gene_family_tree.R
 # Time-calibrate gene family trees using reconciliation-filtered calibrations.
-# Only speciation (S, SL) nodes from GeneRax NHX trees are used as calibration
+# Only speciation (S) nodes from reconciled trees are used as calibration
 # points. Duplication (D) and transfer (T, TL) nodes are excluded.
 #
 # Usage:
 #   Rscript date_gene_family_tree.R <reconciled_tree> <species_tree> \
 #     <alignment> <og_name> <age_bracket> \
-#     <out_dated_tree> <out_calibrations_csv>
+#     <out_dated_tree> <out_calibrations_csv> [species_calibrations.tsv]
 
 suppressPackageStartupMessages({
   library(ape)
@@ -16,11 +16,13 @@ suppressPackageStartupMessages({
   library(phangorn)
 })
 
+script_file <- sub("^--file=", "", grep("^--file=", commandArgs(), value = TRUE)[1])
+source(file.path(dirname(script_file), "dating_bounds.R"))
 args <- commandArgs(trailingOnly = TRUE)
-if (length(args) != 7) {
+if (!(length(args) %in% c(7, 8))) {
   stop("Usage: Rscript date_gene_family_tree.R <reconciled_tree> ",
        "<species_tree> <alignment> <og_name> <age_bracket> ",
-       "<out_dated_tree> <out_calibrations_csv>")
+       "<out_dated_tree> <out_calibrations_csv> [species_calibrations.tsv]")
 }
 
 tree_path       <- args[1]
@@ -28,6 +30,9 @@ spp_tree_path   <- args[2]
 alignment_path  <- args[3]
 og_name         <- args[4]
 age_bracket     <- as.numeric(args[5])
+if (!is.finite(age_bracket) || age_bracket < 0 || age_bracket >= 1)
+  stop("age_bracket must be at least zero and less than one")
+
 out_tree_path   <- args[6]
 out_csv_path    <- args[7]
 
@@ -109,7 +114,7 @@ extract_speciation_calibrations <- function(gf_tree, spp_tree,
   spp_root_depth <- max(spp_depths)
 
   calibrations <- data.frame(
-    gf_mrca = integer(0),
+    spp_mrca = integer(0), gf_mrca = integer(0),
     age_mya = numeric(0),
     tipA = character(0),
     tipB = character(0),
@@ -160,7 +165,7 @@ extract_speciation_calibrations <- function(gf_tree, spp_tree,
     tipB <- right_tips[1]
 
     calibrations <- rbind(calibrations, data.frame(
-      gf_mrca = gf_mrca,
+      spp_mrca = spp_mrca, gf_mrca = gf_mrca,
       age_mya = age_mya,
       tipA = tipA,
       tipB = tipB,
@@ -229,12 +234,20 @@ cat("  Final calibrations after dedup/conflict resolution:", nrow(calibrations),
 # ============================================================================
 # Step 4: Set calibration brackets
 # ============================================================================
-# Gene tree calibrations use ±age_bracket windows around species tree ages,
-# giving treePL freedom for lineage-specific rate variation.
+# Use each directly calibrated species node’s original bounds. Other nodes
+# get a single bracket around their fitted or supplied species age.
 
-if (nrow(calibrations) > 0) {
-  calibrations$min_mya <- calibrations$age_mya * (1 - age_bracket)
-  calibrations$max_mya <- calibrations$age_mya * (1 + age_bracket)
+calibrations$min_mya <- calibrations$age_mya * (1 - age_bracket)
+calibrations$max_mya <- calibrations$age_mya * (1 + age_bracket)
+if (nrow(calibrations) && length(args) == 8) {
+  bounds <- read.delim(args[8])
+  nodes <- vapply(seq_len(nrow(bounds)), function(i)
+    getMRCA(spp_tree, c(bounds$tipA[i], bounds$tipB[i])), integer(1))
+  if (anyDuplicated(nodes)) stop("Duplicate species calibration node")
+  matched <- match(calibrations$spp_mrca, nodes)
+  use <- !is.na(matched)
+  calibrations$min_mya[use] <- bounds$min_mya[matched[use]]
+  calibrations$max_mya[use] <- bounds$max_mya[matched[use]]
 }
 
 # ============================================================================
@@ -264,113 +277,76 @@ n_tips <- length(gf_tree$tip.label)
 cat("  Number of calibrations:", n_cal, "\n")
 cat("  Number of tips:", n_tips, "\n")
 
-if (n_cal >= 2) {
-  # --- treePL with fixed smooth=10 ---
-  # Fixed smoothing avoids CV instability (hanging, optimizer failures) on
-  # large gene family trees.  smooth=10 allows sufficient rate heterogeneity
-  # for post-duplication rate asymmetry while still regularizing uncalibrated
-  # subtrees.  PATHd8 is not used — it produces Inf branches on gene family
-  # trees due to extreme rate heterogeneity between paralogs.
-  cat("  Using treePL for dating (smooth=10)...\n")
+unlink(out_tree_path)
+write.csv(calibrations, out_csv_path, row.names = FALSE)
+fit_gene_tree <- function() {
+  if (n_cal >= 2) {
+    # --- treePL with fixed smooth=10 ---
+    # Fixed smoothing avoids CV instability (hanging, optimizer failures) on
+    # large gene family trees.  smooth=10 allows sufficient rate heterogeneity
+    # for post-duplication rate asymmetry while still regularizing uncalibrated
+    # subtrees.  PATHd8 is not used — it produces Inf branches on gene family
+    # trees due to extreme rate heterogeneity between paralogs.
+    cat("  Using treePL for dating (smooth=10)...\n")
 
-  # Write gene tree for treePL — strip internal node labels (S/D)
-  tree_file <- paste0(og_name, "_for_treepl.newick")
-  gf_tree_for_treepl <- gf_tree
-  gf_tree_for_treepl$node.label <- NULL
-  write.tree(gf_tree_for_treepl, file = tree_file)
+    # Write gene tree for treePL — strip internal node labels (S/D)
+    tree_file <- paste0(og_name, "_for_treepl.newick")
+    gf_tree_for_treepl <- gf_tree
+    gf_tree_for_treepl$node.label <- NULL
+    write.tree(gf_tree_for_treepl, file = tree_file)
 
-  # Build calibration lines
-  cal_lines <- c()
-  for (i in 1:n_cal) {
-    cal_name <- paste0("cal", i)
-    cal_lines <- c(cal_lines,
-      paste("mrca =", cal_name, calibrations$tipA[i], calibrations$tipB[i]),
-      paste("min =", cal_name, calibrations$min_mya[i]),
-      paste("max =", cal_name, calibrations$max_mya[i])
+    # Build calibration lines
+    cal_lines <- c()
+    for (i in 1:n_cal) {
+      cal_name <- paste0("cal", i)
+      cal_lines <- c(cal_lines,
+        paste("mrca =", cal_name, calibrations$tipA[i], calibrations$tipB[i]),
+        paste("min =", cal_name, calibrations$min_mya[i]),
+        paste("max =", cal_name, calibrations$max_mya[i])
+      )
+    }
+
+    config_file <- paste0(og_name, "_treepl.config")
+    out_file <- paste0(og_name, "_treepl_dated.newick")
+    treepl_config <- c(
+      paste("treefile =", tree_file),
+      paste("numsites =", numsites),
+      "smooth = 10",
+      cal_lines,
+      paste("outfile =", out_file),
+      "opt = 1",
+      "optad = 1"
     )
-  }
+    writeLines(treepl_config, config_file)
 
-  config_file <- paste0(og_name, "_treepl.config")
-  out_file <- paste0(og_name, "_treepl_dated.newick")
-  treepl_config <- c(
-    paste("treefile =", tree_file),
-    paste("numsites =", numsites),
-    "smooth = 10",
-    cal_lines,
-    paste("outfile =", out_file),
-    "opt = 1",
-    "optad = 1"
-  )
-  writeLines(treepl_config, config_file)
-
-  treepl_result <- tryCatch({
-    system2("/opt/conda/bin/treePL", args = config_file,
-            stdout = TRUE, stderr = TRUE)
-  }, error = function(e) {
-    cat("  treePL failed:", e$message, "\n")
-    NULL
-  })
-
-  if (file.exists(out_file)) {
-    dated_tree <- read.tree(out_file)
-    cat("  treePL dating succeeded\n")
+    unlink(out_file)
+    status <- system2("/opt/conda/bin/treePL", config_file)
+    if (status >= 128) quit(status = status)
+    if (status != 0 || !file.exists(out_file)) stop("treePL failed to produce a dated tree")
+    read.tree(out_file)
+  } else if (n_cal == 1) {
+    # A single interval cannot identify both the absolute timescale and the
+    # clock rate. Anchor the fit at the species estimate within that interval.
+    calib <- makeChronosCalib(gf_tree, node = calibrations$gf_mrca[1],
+                              age.min = calibrations$age_mya[1],
+                              age.max = calibrations$age_mya[1])
+    fit <- chronos(gf_tree, model = "clock", calibration = calib)
+    if (!isTRUE(attr(fit, "convergence"))) stop("Clock fit did not converge")
+    fit
   } else {
-    cat("  WARNING: treePL output not found, falling back to undated tree\n")
-    dated_tree <- gf_tree
-  }
-
-} else if (n_cal == 1) {
-  # --- Strict molecular clock with single calibration ---
-  cat("  Using strict molecular clock (1 calibration)...\n")
-
-  # Fix the calibration node age and use chronos with strict clock
-  cal_node <- calibrations$gf_mrca[1]
-  cal_age <- calibrations$age_mya[1]
-
-  dated_tree <- tryCatch({
-    calib <- makeChronosCalib(gf_tree, node = cal_node,
-                               age.min = cal_age * (1 - age_bracket), age.max = cal_age * (1 + age_bracket))
-    chronos(gf_tree, model = "strict", calibration = calib)
-  }, error = function(e) {
-    cat("  chronos() failed:", e$message, "\n")
-    cat("  Returning undated tree\n")
-    gf_tree
-  })
-
-} else {
-  # --- No calibrations: output undated tree ---
-  cat("  WARNING: No speciation calibrations found. Outputting undated tree.\n")
-  cat("  Tree will still be usable for GLS but without time calibration.\n")
-  dated_tree <- gf_tree
-}
-
-# ============================================================================
-# Step 7: Post-processing
-# ============================================================================
-
-# Force ultrametricity if the tree was dated but isn't perfectly ultrametric
-if (n_cal >= 1 && !is.null(dated_tree$edge.length)) {
-  if (!is.ultrametric(dated_tree, tol = 0.01) && is.ultrametric(dated_tree, tol = 1)) {
-    cat("  Forcing ultrametricity (minor adjustments)...\n")
-    dated_tree <- force.ultrametric(dated_tree, method = "extend")
+    stop("No speciation calibration")
   }
 }
 
-# Write outputs
-write.tree(dated_tree, file = out_tree_path)
-cat("  Dated tree written to:", out_tree_path, "\n")
-
-# Write calibrations CSV
-if (nrow(calibrations) > 0) {
-  write.csv(calibrations, file = out_csv_path, row.names = FALSE)
-} else {
-  # Write header-only CSV
-  write.csv(data.frame(
-    gf_mrca = integer(0), age_mya = numeric(0),
-    tipA = character(0), tipB = character(0),
-    n_desc_tips = integer(0), events_node = integer(0),
-    min_mya = numeric(0), max_mya = numeric(0)
-  ), file = out_csv_path, row.names = FALSE)
-}
-cat("  Calibrations CSV written to:", out_csv_path, "\n")
-cat("=== Done ===\n")
+result <- tryCatch({
+  fit <- fit_gene_tree()
+  validate_dated_tree(fit, gf_tree, calibrations)
+  fit
+}, error = identity)
+reason <- if (inherits(result, "error")) conditionMessage(result) else NULL
+if (is.null(reason)) write.tree(result, file = out_tree_path, digits = 15)
+status <- data.frame(family = og_name, calibrations = n_cal,
+                     status = if (is.null(reason)) "dated" else "skipped",
+                     reason = if (is.null(reason)) "" else gsub("[\t\r\n]+", " ", reason))
+write.table(status, paste0(og_name, "_dating_status.tsv"), sep = "\t", quote = FALSE, row.names = FALSE)
+print(status)

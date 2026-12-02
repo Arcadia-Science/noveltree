@@ -2,11 +2,9 @@ process DATE_GENE_FAMILY_TREES {
     tag "$meta.og"
 
     cpus 1
-    // treePL only — PATHd8 is unsuitable for gene family trees (produces Inf
-    // branches due to extreme rate heterogeneity between paralogs).
-    // Retries with increasing time and memory; skip gracefully if all fail.
+    // Biological fit failures have a status file. A failed task retries.
     time { 12.h * task.attempt }
-    errorStrategy { task.attempt <= 3 ? 'retry' : 'ignore' }
+    errorStrategy { task.attempt <= 3 ? 'retry' : 'finish' }
     maxRetries 3
     memory {
         def n = (meta?.n_seq ?: 200) as long
@@ -24,9 +22,13 @@ process DATE_GENE_FAMILY_TREES {
     input:
     tuple val(meta), path(reconciled_tree), path(alignment), path(species_tree)
     val age_bracket
+    path age_bounds
+    path dating_scripts
 
     output:
-    tuple val(meta), path("${meta.og}_dated.newick")      , emit: dated_gft
+    tuple val(meta), path("${meta.og}_dated.newick")      , emit: dated_gft, optional: true
+    tuple val(meta), path("${meta.og}_calibrations.csv"), emit: calibrations
+    tuple val(meta), path("${meta.og}_dating_status.tsv"), emit: status
 
     when:
     task.ext.when == null || task.ext.when
@@ -34,10 +36,10 @@ process DATE_GENE_FAMILY_TREES {
     script:
     def args = task.ext.args ?: ''
     """
-    Rscript /opt/zoogle/date_gene_family_tree.R \
+    Rscript date_gene_family_tree.R \
         ${reconciled_tree} ${species_tree} ${alignment} \
         ${meta.og} ${age_bracket} \
-        ${meta.og}_dated.newick ${meta.og}_calibrations.csv
+        ${meta.og}_dated.newick ${meta.og}_calibrations.csv ${age_bounds ?: ''}
 
     cat <<-END_VERSIONS > versions.yml
     "${task.process}":
@@ -47,4 +49,16 @@ process DATE_GENE_FAMILY_TREES {
         phangorn: \$( Rscript -e "cat(as.character(packageVersion('phangorn')))" )
     END_VERSIONS
     """
+}
+
+// A legacy storeDir can contain a dated filename even when the current fit was skipped.
+def successfullyDatedTrees(trees, statuses) {
+    def dated = statuses.filter { meta, report ->
+        def fields = report.readLines()[1].split('\t', -1)
+        if (fields.size() != 4 || fields[0] != meta.og || !(fields[2] in ['dated', 'skipped'])) {
+            throw new IllegalStateException("Invalid dating status for ${meta.og}: ${report}")
+        }
+        fields[2] == 'dated'
+    }
+    return trees.join(dated).map { meta, tree, report -> tuple(meta, tree) }
 }

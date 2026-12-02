@@ -405,13 +405,20 @@
                 "time_calibration_method": {
                     "type": "string",
                     "default": "treePL",
-                    "description": "Method for time-calibrating the species tree. Options: treePL (penalized likelihood) or PATHd8. Gene family trees always use treePL with fixed smoothing.",
+                    "description": "Method for time-calibrating the species tree. Options: treePL (penalized likelihood) or PATHd8. Gene families use treePL with two or more calibrations and a strict clock with one.",
                     "enum": ["treePL", "PATHd8"]
+                },
+                "species_tree_cv": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Select treePL species-tree smoothing by cross-validation. The default uses fixed smoothing of 100."
                 },
                 "age_bracket": {
                     "type": "number",
                     "default": 0.20,
-                    "description": "Proportional bracket applied to calibration ages for both species tree and gene family tree dating (e.g., 0.20 = +/- 20%).",
+                    "minimum": 0,
+                    "exclusiveMaximum": 1,
+                    "description": "Fractional window around each calibration age. Gene trees inherit the original reference interval for directly calibrated species nodes.",
                     "fa_icon": "fas fa-arrows-alt-h"
                 }
             }

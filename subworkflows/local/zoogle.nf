@@ -4,7 +4,7 @@
 
 include { PROTEIN_PROPERTIES          } from '../../modules/local/protein_properties'
 include { TIME_CALIBRATE_SPECIES_TREE } from '../../modules/local/time_calibrate_species_tree'
-include { DATE_GENE_FAMILY_TREES      } from '../../modules/local/date_gene_family_trees'
+include { DATE_GENE_FAMILY_TREES; successfullyDatedTrees } from '../../modules/local/date_gene_family_trees'
 include { ZOOGLE_ANALYSIS             } from '../../modules/local/zoogle_analysis'
 
 workflow ZOOGLE {
@@ -35,10 +35,12 @@ workflow ZOOGLE {
     //
     if (params.dated_species_tree) {
         dated_species = species_tree
+        age_bounds = Channel.value([])
     } else {
-        TIME_CALIBRATE_SPECIES_TREE(file("${projectDir}/bin/zoogle/time_calibrate_species_tree.R"),
-                                    species_tree, reference_tree, params.time_calibration_method, params.age_bracket)
+        TIME_CALIBRATE_SPECIES_TREE(["time_calibrate_species_tree.R", "dating_bounds.R"].collect { file("${projectDir}/bin/zoogle/${it}") },
+                                    species_tree, reference_tree, params.time_calibration_method, params.age_bracket, params.species_tree_cv)
         dated_species = TIME_CALIBRATE_SPECIES_TREE.out.calibrated_tree
+        age_bounds = TIME_CALIBRATE_SPECIES_TREE.out.bounds.first()
     }
 
     //
@@ -49,12 +51,13 @@ workflow ZOOGLE {
         .join(all_clean_msas)
         .combine(dated_species)
 
-    DATE_GENE_FAMILY_TREES(ch_dating_input, params.age_bracket)
+    DATE_GENE_FAMILY_TREES(ch_dating_input, params.age_bracket, age_bounds,
+        ["date_gene_family_tree.R", "dating_bounds.R"].collect { file("${projectDir}/bin/zoogle/${it}") })
 
     //
     // ZOOGLE_ANALYSIS: phylogenetic distance analysis with validation filter
     //
-    ch_zoogle_input = DATE_GENE_FAMILY_TREES.out.dated_gft
+    ch_zoogle_input = successfullyDatedTrees(DATE_GENE_FAMILY_TREES.out.dated_gft, DATE_GENE_FAMILY_TREES.out.status)
         .join(PROTEIN_PROPERTIES.out.summary_stats)
         .filter { meta, tree, props_file ->
             // Validate gene family has sufficient proteins for phylo-dist analysis

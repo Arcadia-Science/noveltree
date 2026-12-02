@@ -1,5 +1,6 @@
 from collections import Counter
 from pathlib import Path
+import os
 import sys
 
 import pytest
@@ -139,28 +140,104 @@ def test_supplied_tree_allows_no_inference_families(tmp_path):
 
 
 @CONTAINER_TESTS
-@pytest.mark.parametrize("method", ["treePL", "PATHd8"])
-def test_calibration_pair_identifies_the_target_ancestor(tmp_path, method):
+@pytest.mark.parametrize(("method", "cv"), [("treePL", False), ("treePL", True), ("PATHd8", False)])
+def test_calibration_pair_identifies_the_target_ancestor(tmp_path, method, cv):
     target = tmp_path / "target.nwk"
     target.write_text("((((A:0.1,X:0.1):0.1,C:0.2):0.2,B:0.4):0.6,D:1);")
     reference = tmp_path / "reference.nwk"
     reference.write_text("(((A:2,B:2):2,C:4):6,D:10);")
     results = tmp_path / "results"
     invoke(tmp_path, "date_species_tree.nf", results,
-           ["--target", str(target), "--reference", str(reference), "--method", method])
+           ["--target", str(target), "--reference", str(reference), "--method", method] + (["--species_tree_cv"] if cv else []))
     tree = Phylo.read(target, "newick")
     intended = tree.common_ancestor("A", "B", "C")
     assert tree.common_ancestor("A", "C") is not intended
     if method == "treePL":
         config, = (tmp_path / "work").rglob("spp_tree_treepl_final.config")
+        import re
         lines = config.read_text().splitlines()
+        chosen, = [float(line.split()[2]) for line in lines if line.startswith("smooth =")]
+        scores = config.parent / "cv.out"
+        if cv:
+            import math
+            candidates = [(float(score), float(smooth)) for smooth, score in
+                          re.findall(r"chisq: \(([^)]+)\) (\S+)", scores.read_text())
+                          if math.isfinite(float(score)) and float(score) >= 0]
+            assert chosen == min(candidates, key=lambda entry: entry[0])[1]
+        else:
+            assert chosen == 100
+            assert not scores.exists()
+            assert not (config.parent / "spp_tree_treepl_cv.config").exists()
         name, = [line.split()[2] for line in lines if line.startswith("min =") and
                  float(line.split()[3]) == pytest.approx(3.2)]
         pair, = [line.split()[3:] for line in lines if line.startswith(f"mrca = {name} ")]
     else:
         config, = (tmp_path / "work").rglob("spp_tree_pathd8_input.txt")
-        line, = [line for line in config.read_text().splitlines() if "fixage=4;" in line]
+        line, = [line for line in config.read_text().splitlines() if "minage=3.2;" in line]
         pair = line.removeprefix("mrca: ").split(", ")[:2]
     assert set(pair) <= {"A", "B", "C"}
     assert tree.common_ancestor(pair) is intended
     assert (results / "species_trees/time_calibrated/time_calibrated_species_tree.newick").is_file()
+
+
+@CONTAINER_TESTS
+@pytest.mark.parametrize("inherit_bounds", [True, False])
+def test_gene_dating_only_emits_valid_fits(tmp_path, inherit_bounds):
+    import csv
+    (tmp_path / "species.nwk").write_text("((A:5,B:5):5,C:10);")
+    tree = "((A_p1:0.12,A_p2:0.17)D:0.10,(B_p1:0.10,B_p2:0.12)D:0.18)S;"
+    (tmp_path / "one.nwk").write_text(tree)
+    (tmp_path / "none.nwk").write_text(tree.replace(")S;", ")D;"))
+    (tmp_path / "msa.fa").write_text(">A_p1\nAAAA\n>A_p2\nAAAC\n>B_p1\nACAA\n>B_p2\nAACA\n")
+    bounds = tmp_path / "species_calibrations.tsv"
+    bounds.write_text("tipA\ttipB\tage_mya\tmin_mya\tmax_mya\nA\tB\t6\t4.8\t7.2\n")
+    results = tmp_path / "results"
+    args = ["--inputs", str(tmp_path), "--bounds", str(bounds) if inherit_bounds else "false"]
+    directory = results / "gene_family_trees/time_calibrated"
+    if not inherit_bounds:
+        # Older versions published the undated substitution tree at this path.
+        directory.mkdir(parents=True)
+        (directory / "none_dated.newick").write_text((tmp_path / "none.nwk").read_text())
+        (directory / "none_calibrations.csv").write_text("gene_node,age_mya\n")
+    invoke(tmp_path, "date_gene_families.nf", results, args)
+    assert (results / "dated_ids").read_text().strip() == "one"
+    if inherit_bounds:
+        assert not (directory / "none_dated.newick").exists()
+    else:
+        assert (directory / "none_dated.newick").exists()
+        first_run = set((tmp_path / "work").rglob(".command.run"))
+        assert len(first_run) == 2
+        (results / "dated_ids").unlink()
+        invoke(tmp_path, "date_gene_families.nf", results, args)
+        assert set((tmp_path / "work").rglob(".command.run")) == first_run
+        assert (results / "dated_ids").read_text().strip() == "one"
+    assert "No speciation calibration" in (directory / "none_dating_status.tsv").read_text()
+    dated = Phylo.read(directory / "one_dated.newick", "newick")
+    low, high = (4.8, 7.2) if inherit_bounds else (4, 6)
+    assert all(dated.distance(tip) == pytest.approx(5) for tip in dated.get_terminals())
+    with (directory / "one_calibrations.csv").open() as stream:
+        row, = csv.DictReader(stream)
+    assert (float(row["min_mya"]), float(row["max_mya"])) == pytest.approx((low, high))
+
+
+@CONTAINER_TESTS
+@pytest.mark.parametrize("return_tree", [True, False])
+def test_failed_gene_fit_never_emits_a_dated_tree(tmp_path, return_tree):
+    import subprocess
+    scripts = Path(__file__).resolve().parents[1] / "bin/zoogle"
+    (tmp_path / "gf").write_text("((A_p:0.1,B_p:0.1)S:0.1,(C_p:0.1,D_p:0.1)S:0.1)S;")
+    (tmp_path / "species").write_text("((A:2,B:2):8,(C:3,D:3):7);")
+    (tmp_path / "msa").write_text(">A_p\nAAAA\n>B_p\nCAAA\n>C_p\nACAA\n>D_p\nAACA\n")
+    stub = tmp_path / "treePL"
+    stub.write_text("#!/bin/sh\n" + ("cp gf OG_treepl_dated.newick\n" if return_tree else "exit 1\n"))
+    stub.chmod(0o755)
+    subprocess.run(["docker", "run", "--rm", "--platform", "linux/amd64",
+                    "--user", f"{os.getuid()}:{os.getgid()}",
+                    "-v", f"{scripts}:/scripts:ro", "-v", f"{tmp_path}:/test", "-w", "/test",
+                    "-v", f"{stub}:/opt/conda/bin/treePL:ro", "arcadiascience/zoogle:1.2.0",
+                    "Rscript", "/scripts/date_gene_family_tree.R", "gf", "species", "msa",
+                    "OG", ".2", "dated", "cal.csv"], check=True)
+    assert not (tmp_path / "dated").exists()
+    status = (tmp_path / "OG_dating_status.tsv").read_text()
+    assert "skipped" in status
+    assert ("outside" if return_tree else "treePL failed") in status
