@@ -46,7 +46,13 @@ def test_species_tree_to_reconciliation(tmp_path, route):
     args = ["--inputs", str(tmp_path), "--tree_model", "LG", "--species_tree_method", "astral-pro3",
             "--speciesrax_bundle_size", "8", "--outgroups", "A,B" if route == "outgroup" else "none"]
     if route == "supplied":
-        args.extend(["--dated_species_tree", str(dated)])
+        annotated = tmp_path / "dated.nex"
+        annotated.write_text(
+            "#NEXUS\nbegin trees;\ntranslate 1 A, 2 B, 3 C, 4 D;\n"
+            "tree dated = [&R] ((1:1,2:1)[&height=1,posterior=1.0]:2,"
+            "(3:2.25,4:2.25)[&height=2.25]:0.75)[&height=3];\nend;\n"
+        )
+        args.extend(["--dated_species_tree", str(annotated)])
     elif route == "reference":
         args.extend(["--reference_time_tree", str(dated)])
     log = invoke(tmp_path, "species_tree.nf", results, args)
@@ -54,6 +60,7 @@ def test_species_tree_to_reconciliation(tmp_path, route):
     if route == "supplied":
         assert "BUNDLE_SPECIESRAX_INPUTS" not in log and "ASTRAL_PRO3" not in log
         tree = Phylo.read(results / "species_trees/time_calibrated/time_calibrated_species_tree.newick", "newick")
+        assert all(node.comment is None for node in tree.find_clades())
         original = Phylo.read(dated, "newick")
         assert tree.distance("A", "C") == original.distance("A", "C")
         assert tree.common_ancestor("C", "D").branch_length == 0.75

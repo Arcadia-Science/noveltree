@@ -51,6 +51,8 @@ def prepare(source, output, species, supplied):
         extra = sorted((tips - expected).elements())
         raise ValueError(f"Species mismatch: missing {missing}, extra or duplicate {extra}")
     for node in tree.find_clades():
+        if supplied:
+            node.comment = None  # Treerecs cannot read BEAST node annotations.
         if node.clades and len(node.clades) != 2:
             raise ValueError("Expected a bifurcating species tree with a two-child root")
         length = node.branch_length
