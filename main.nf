@@ -53,6 +53,9 @@ if ((params.speciesrax_max_mean_copies as double) < 1.0 ||
 if ((params.speciesrax_bundle_size as int) < 1) {
     exit 1, '--speciesrax_bundle_size must be at least 1'
 }
+if (!(params.reconciliation_method in ['treerecs', 'generax'])) {
+    exit 1, '--reconciliation_method must be treerecs or generax'
+}
 if (!(params.treerecs_support in ['abayes', 'sh-alrt'])) {
     exit 1, '--treerecs_support must be abayes or sh-alrt'
 }
@@ -197,6 +200,8 @@ workflow NOVELTREE {
         REMAINING_GENE_FAMILIES.out.phylogeny,
         REMAINING_GENE_FAMILIES.out.map_link,
         REMAINING_GENE_FAMILIES.out.cleaned_msas,
+        SPECIESTREE_GENE_FAMILIES.out.treerecs_input.mix(REMAINING_GENE_FAMILIES.out.treerecs_input),
+        SPECIESTREE_GENE_FAMILIES.out.reconciliation_qc.mix(REMAINING_GENE_FAMILIES.out.reconciliation_qc),
         ch_reference_tree,
         INFER_ORTHOGROUPS.out.speciesrax_selection,
         INFER_ORTHOGROUPS.out.speciesrax_coverage
@@ -206,7 +211,7 @@ workflow NOVELTREE {
     RECONCILIATION_SUMMARIES(
         RECONCILE_TREES.out.species_event_counts,
         RECONCILE_TREES.out.species_coverage,
-        RECONCILE_TREES.out.generax_nhx,
+        RECONCILE_TREES.out.reconcile_nhx,
         RECONCILE_TREES.out.labeled_species_tree
     )
 
@@ -216,7 +221,7 @@ workflow NOVELTREE {
             INFER_ORTHOGROUPS.out.spptree_fas,
             INFER_ORTHOGROUPS.out.genetree_fas,
             RECONCILE_TREES.out.all_clean_msas,
-            RECONCILE_TREES.out.generax_per_spp_gfts,
+            RECONCILE_TREES.out.reconcile_trees,
             RECONCILE_TREES.out.speciesrax_tree,
             species_name_list,
             ref_species,

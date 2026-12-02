@@ -12,7 +12,7 @@ workflow ZOOGLE {
     spptree_fas            // [ val(meta), path(fasta) ]
     genetree_fas           // [ val(meta), path(fasta) ]
     all_clean_msas         // [ val(meta), path(msa) ]
-    generax_per_spp_gfts   // [ val(meta), path(tree) ]
+    reconcile_trees   // [ val(meta), path(tree) ]
     speciesrax_tree        // path
     species_name_list      // value channel
     ref_species            // string value
@@ -44,7 +44,7 @@ workflow ZOOGLE {
     // DATE_GENE_FAMILY_TREES: time-calibrate gene family trees using
     // reconciliation-filtered (speciation-only) calibrations
     //
-    ch_dating_input = generax_per_spp_gfts
+    ch_dating_input = reconcile_trees
         .join(all_clean_msas)
         .combine(TIME_CALIBRATE_SPECIES_TREE.out.calibrated_tree)
 

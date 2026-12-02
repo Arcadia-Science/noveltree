@@ -9,6 +9,8 @@ if (params.generax_per_family) {
     include { GENERAX_PER_FAMILY } from '../../modules/local/generax_per_family'
 }
 
+include { TREERECS_RECONCILIATION } from './treerecs_reconciliation'
+
 workflow RECONCILE_TREES {
     take:
     species_name_list      // value channel: list of species names
@@ -18,6 +20,8 @@ workflow RECONCILE_TREES {
     remaining_gene_trees   // [ val(meta), path(tree) ]
     remaining_map_links    // [ val(meta), path(map_link) ]
     remaining_clean_msas   // [ val(meta), path(msa) ]
+    scored_families         // [meta, single-support tree, cutoff]
+    family_qc               // [meta, preparation QC with retained tip count]
     reference_chronogram   // optional rooted TimeTree chronogram; empty with explicit outgroups
     speciesrax_selection   // upstream family-selection audit table
     speciesrax_coverage    // upstream per-species selected-family coverage
@@ -85,16 +89,31 @@ workflow RECONCILE_TREES {
         GENERAX_PER_FAMILY(ch_generax_input)
     }
 
-    // GENERAX_PER_SPECIES: both modes
-    GENERAX_PER_SPECIES(ch_generax_input)
+    if (params.reconciliation_method == 'generax') {
+        GENERAX_PER_SPECIES(ch_generax_input)
+        counts = GENERAX_PER_SPECIES.out.event_counts
+        species_counts = GENERAX_PER_SPECIES.out.species_event_counts
+        coverage = GENERAX_PER_SPECIES.out.species_coverage
+        nhx = GENERAX_PER_SPECIES.out.generax_nhx
+        species = GENERAX_PER_SPECIES.out.labeled_species_tree
+        trees = GENERAX_PER_SPECIES.out.generax_per_spp_gfts
+    } else {
+        TREERECS_RECONCILIATION(ch_speciesrax, scored_families, family_qc, ch_all_map_links, ch_all_og_clean_msas)
+        counts = TREERECS_RECONCILIATION.out.counts
+        species_counts = TREERECS_RECONCILIATION.out.species_counts
+        coverage = TREERECS_RECONCILIATION.out.coverage
+        nhx = TREERECS_RECONCILIATION.out.nhx
+        trees = TREERECS_RECONCILIATION.out.trees
+        species = TREERECS_RECONCILIATION.out.labeled_species
+    }
 
     emit:
-    speciesrax_tree       = ch_speciesrax
-    event_counts          = GENERAX_PER_SPECIES.out.event_counts
-    species_event_counts  = GENERAX_PER_SPECIES.out.species_event_counts
-    species_coverage      = GENERAX_PER_SPECIES.out.species_coverage
-    generax_nhx           = GENERAX_PER_SPECIES.out.generax_nhx
-    labeled_species_tree  = GENERAX_PER_SPECIES.out.labeled_species_tree
-    generax_per_spp_gfts  = GENERAX_PER_SPECIES.out.generax_per_spp_gfts
-    all_clean_msas        = ch_all_og_clean_msas
+    speciesrax_tree = ch_speciesrax
+    event_counts = counts
+    species_event_counts = species_counts
+    species_coverage = coverage
+    reconcile_nhx = nhx
+    labeled_species_tree = species
+    reconcile_trees = trees
+    all_clean_msas = ch_all_og_clean_msas
 }

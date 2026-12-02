@@ -9,7 +9,7 @@ workflow RECONCILIATION_SUMMARIES {
     take:
     species_event_counts   // [ val(meta), path(tsv) ]
     species_coverage       // [ val(meta), path(tsv) ]
-    generax_nhx            // [ val(meta), path(nhx) ]
+    reconcile_nhx            // [ val(meta), path(nhx) ]
     labeled_species_tree   // path
 
     main:
@@ -36,7 +36,7 @@ workflow RECONCILIATION_SUMMARIES {
     //
     // PARSE_PHYLOHOGS: extract ortholog/paralog pairs and HOG membership
     //
-    PARSE_PHYLOHOGS(generax_nhx, labeled_species_tree.first())
+    PARSE_PHYLOHOGS(reconcile_nhx, labeled_species_tree.first())
 
     emit:
     orthologs        = PARSE_PHYLOHOGS.out.orthologs
