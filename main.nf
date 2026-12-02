@@ -135,7 +135,7 @@ workflow NOVELTREE {
         if (!params.reference_time_tree || params.reference_time_tree == 'none') {
             ch_species_names_file = species_name_list.flatten()
                 .collectFile(name: 'species_names.txt', newLine: true)
-            BUILD_REFERENCE_CHRONOGRAM(ch_species_names_file, params.ncbi_email)
+            BUILD_REFERENCE_CHRONOGRAM(file("${projectDir}/bin/build_reference_chronogram.py"), ch_species_names_file, params.ncbi_email)
             ch_reference_tree = BUILD_REFERENCE_CHRONOGRAM.out.chronogram
         } else {
             ch_reference_tree = Channel.value(file(params.reference_time_tree, checkIfExists: true))

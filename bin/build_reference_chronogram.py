@@ -10,6 +10,8 @@ when species pairs are not found.
 """
 
 import argparse
+import csv
+import io
 import json
 import logging
 import os
@@ -36,7 +38,7 @@ NCBI_RATE_LIMIT = 0.4
 MAX_RETRIES = 3
 RETRY_BASE_DELAY = 1.0  # seconds, doubles each retry
 # TimeTree API base URL (temple.edu is the actual API host)
-TIMETREE_API = "http://timetree.temple.edu/api/pairwise"
+TIMETREE_API = "https://timetree.temple.edu/api/pairwise"
 # Lock to serialize NCBI Entrez calls (they share a global rate limit)
 _ncbi_lock = threading.Lock()
 
@@ -88,74 +90,87 @@ def save_cache(data, path):
         json.dump(data, f, indent=2)
 
 
-def ncbi_taxid_lookup(species_name, email, taxid_cache, cache_path):
-    """
-    Look up NCBI taxonomy ID for a species name via Entrez.
-
-    Thread-safe: uses a global lock to serialize NCBI requests and
-    respect rate limits. Retries with exponential backoff on transient errors.
-
-    Parameters
-    ----------
-    species_name : str
-        Species name in 'Genus species' format (spaces).
-    email : str
-        Email for NCBI Entrez.
-    taxid_cache : dict
-        Cache mapping species names to taxids.
-    cache_path : str
-        Path to save updated cache.
-
-    Returns
-    -------
-    str or None
-        NCBI taxonomy ID, or None if not found.
-    """
-    if species_name in taxid_cache:
-        return taxid_cache[species_name]
-
+def taxonomy_request(fetch, **kwargs):
     from Bio import Entrez
-
-    Entrez.email = email
 
     for attempt in range(MAX_RETRIES):
         with _ncbi_lock:
             time.sleep(NCBI_RATE_LIMIT)
             try:
-                handle = Entrez.esearch(db="taxonomy", term=species_name)
-                record = Entrez.read(handle)
-                handle.close()
-            except Exception as e:
-                delay = RETRY_BASE_DELAY * (2 ** attempt)
-                if attempt < MAX_RETRIES - 1:
-                    log.warning(
-                        "NCBI lookup failed for '%s' (attempt %d/%d): %s. "
-                        "Retrying in %.1fs...",
-                        species_name, attempt + 1, MAX_RETRIES, e, delay,
-                    )
-                    time.sleep(delay)
-                    continue
-                else:
-                    log.warning(
-                        "NCBI lookup failed for '%s' after %d attempts: %s",
-                        species_name, MAX_RETRIES, e,
-                    )
-                    return None
+                with fetch(db="taxonomy", **kwargs) as handle:
+                    return Entrez.read(handle)
+            except Exception as exc:
+                if attempt == MAX_RETRIES - 1:
+                    raise RuntimeError("NCBI taxonomy service unavailable") from exc
+                log.warning("Retrying NCBI taxonomy request: %s", exc)
+        time.sleep(RETRY_BASE_DELAY * 2**attempt)
 
-        id_list = record.get("IdList", [])
-        if id_list:
-            taxid = id_list[0]
-            taxid_cache[species_name] = taxid
-            save_cache(taxid_cache, cache_path)
-            log.info("Taxid for '%s': %s", species_name, taxid)
-            return taxid
-        else:
-            log.warning("No taxid found for '%s'", species_name)
-            taxid_cache[species_name] = None
-            save_cache(taxid_cache, cache_path)
-            return None
 
-    return None
+def resolve_species(name, records):
+    """Resolve a scientific name or a documented synonym to a single species."""
+    def normalized(value):
+        return " ".join(value.split()).casefold()
+
+    wanted = normalized(name)
+    exact, synonyms = [], []
+    for record in records:
+        if normalized(record["ScientificName"]) == wanted:
+            exact.append(record)
+            continue
+        other = record.get("OtherNames", {})
+        if any(normalized(alias) == wanted for kind in ("Synonym", "GenbankSynonym", "EquivalentName")
+               for alias in other.get(kind, [])):
+            synonyms.append(record)
+
+    matches = exact or synonyms
+    result = dict(submitted=name, status="unresolved", taxid=None)
+    if not matches:
+        if records:
+            result["status"] = "no_scientific_match"
+        return result
+    species = {}
+    for record in matches:
+        lineage = [*record.get("LineageEx", []), record]
+        ancestor = next((n for n in lineage if n["Rank"] == "species"), None)
+        if ancestor is None:
+            result["status"] = "ambiguous" if len(matches) > 1 else "wrong_rank"
+            return result
+        species[ancestor["TaxId"]] = (ancestor, lineage)
+    if len(species) != 1:
+        result["status"] = "ambiguous"
+        return result
+    taxon, lineage = next(iter(species.values()))
+    genus = next((n for n in lineage if n["Rank"] == "genus"), {})
+    return dict(submitted=name, status="scientific_name" if exact else "synonym",
+                taxid=taxon["TaxId"], scientific_name=taxon["ScientificName"],
+                matched_taxids=sorted(r["TaxId"] for r in matches),
+                genus_taxid=genus.get("TaxId"))
+
+
+def ncbi_taxid_lookup(species_name, email, taxid_cache, cache_path, *, genus=False):
+    from Bio import Entrez
+
+    key = ("genus:" if genus else "species-v2:") + species_name
+    if key in taxid_cache:
+        return taxid_cache[key]
+    Entrez.email = email
+    field = "Scientific Name" if genus else "All Names"
+    term = f'"{species_name}"[{field}]' + (" AND genus[Rank]" if genus else "")
+    record = taxonomy_request(Entrez.esearch, term=term, retmax=100)
+    ids = record["IdList"]
+    count = int(record["Count"])
+    if genus:
+        result = ids[0] if count == 1 else None
+    elif count != len(ids):
+        result = dict(submitted=species_name, status="ambiguous", taxid=None)
+    else:
+        taxa = taxonomy_request(Entrez.efetch, id=",".join(ids), retmode="xml") if ids else []
+        if {t["TaxId"] for t in taxa} != set(ids):
+            raise RuntimeError(f"Incomplete taxonomy records returned for {species_name}")
+        result = resolve_species(species_name, taxa)
+    taxid_cache[key] = result
+    save_cache(taxid_cache, cache_path)
+    return result
 
 
 def query_timetree(taxid_a, taxid_b):
@@ -167,7 +182,7 @@ def query_timetree(taxid_a, taxid_b):
       all_total,precomputed_age,precomputed_ci_low,precomputed_ci_high,adjusted_age
 
     Retries with exponential backoff on transient HTTP errors.
-    Returns divergence time in Mya (float), or None if not found.
+    Returns the age in Mya and both IDs returned by TimeTree, or None for a missing estimate.
     """
     url = f"{TIMETREE_API}/{taxid_a}/{taxid_b}"
     for attempt in range(MAX_RETRIES):
@@ -177,17 +192,22 @@ def query_timetree(taxid_a, taxid_b):
                 text = resp.read().decode().strip()
                 if not text:
                     return None
-                # Parse CSV: header line + data line
-                lines = text.split("\n")
-                if len(lines) < 2:
+                if text.startswith("{"):
+                    error = json.loads(text)
+                    if error.get("type") == "SearchTaxaException" and "no molecular data" in error.get("message", "").lower():
+                        return None
+                    raise ValueError(f"Unexpected TimeTree response: {error}")
+                reader = csv.DictReader(io.StringIO(text))
+                if not {"precomputed_age", "taxon_a_id", "taxon_b_id"}.issubset(reader.fieldnames or []):
+                    raise ValueError("Unrecognized TimeTree pairwise response")
+                row = next(reader, None)
+                if not row or not row["precomputed_age"].strip():
                     return None
-                header = lines[0].split(",")
-                values = lines[1].split(",")
-                row = dict(zip(header, values))
-                age = row.get("precomputed_age", "").strip()
-                if age:
-                    return float(age)
-                return None
+                age = float(row["precomputed_age"])
+                if not np.isfinite(age) or age <= 0:
+                    raise ValueError(f"Invalid TimeTree age {age!r}")
+                returned = [row["taxon_a_id"], row["taxon_b_id"]]
+                return {"age_mya": age, "returned_taxids": returned}
         except HTTPError as e:
             if e.code in (429, 500, 502, 503, 504) and attempt < MAX_RETRIES - 1:
                 delay = RETRY_BASE_DELAY * (2 ** attempt)
@@ -197,8 +217,9 @@ def query_timetree(taxid_a, taxid_b):
                 )
                 time.sleep(delay)
                 continue
-            log.debug("TimeTree query failed for %s vs %s: %s", taxid_a, taxid_b, e)
-            return None
+            if e.code == 404:
+                return None
+            raise
         except (URLError, ValueError, ConnectionError, TimeoutError) as e:
             if attempt < MAX_RETRIES - 1:
                 delay = RETRY_BASE_DELAY * (2 ** attempt)
@@ -208,63 +229,28 @@ def query_timetree(taxid_a, taxid_b):
                 )
                 time.sleep(delay)
                 continue
-            log.debug("TimeTree query failed for %s vs %s: %s", taxid_a, taxid_b, e)
-            return None
+            raise
     return None
 
 
-def query_timetree_pair(sp_a, sp_b, taxid_map, genus_taxid_map, timetree_cache):
-    """
-    Query TimeTree for a species pair with genus-level fallback.
-
-    Parameters
-    ----------
-    sp_a, sp_b : str
-        Species names in 'Genus species' format.
-    taxid_map : dict
-        Species name -> NCBI taxid.
-    genus_taxid_map : dict
-        Genus name -> NCBI taxid (pre-computed).
-    timetree_cache : dict
-        Cache of previous TimeTree results.
-
-    Returns
-    -------
-    tuple
-        (sp_a, sp_b, divergence_time_mya_or_None)
-    """
-    cache_key = f"{sp_a}|{sp_b}"
-    reverse_key = f"{sp_b}|{sp_a}"
-
-    if cache_key in timetree_cache:
-        return (sp_a, sp_b, timetree_cache[cache_key])
-    if reverse_key in timetree_cache:
-        return (sp_a, sp_b, timetree_cache[reverse_key])
-
-    # Species-level query
-    tid_a = taxid_map.get(sp_a)
-    tid_b = taxid_map.get(sp_b)
-
-    result = None
-    if tid_a and tid_b:
-        result = query_timetree(tid_a, tid_b)
-
-    # Genus-level fallback (taxids pre-computed before parallel loop)
-    if result is None:
-        genus_a = sp_a.split()[0]
-        genus_b = sp_b.split()[0]
-        gtid_a = genus_taxid_map.get(genus_a)
-        gtid_b = genus_taxid_map.get(genus_b)
-        if gtid_a and gtid_b and gtid_a != gtid_b:
-            result = query_timetree(gtid_a, gtid_b)
-            if result is not None:
-                log.info(
-                    "Genus fallback succeeded for %s vs %s: %.1f Mya",
-                    sp_a, sp_b, result,
-                )
-
-    timetree_cache[cache_key] = result
-    return (sp_a, sp_b, result)
+def query_timetree_pair(sp_a, sp_b, taxid_map, genus_taxid_map, records):
+    sp_a, sp_b = sorted((sp_a, sp_b))
+    key = f"{sp_a}|{sp_b}"
+    if taxid_map.get(sp_a) and taxid_map[sp_a] == taxid_map.get(sp_b):
+        return key, {"source": "unavailable", "taxids": [], "age_mya": None}
+    for source, ids in (
+        ("species", [taxid_map.get(name) for name in (sp_a, sp_b)]),
+        ("genus", [genus_taxid_map.get(name) for name in (sp_a, sp_b)]),
+    ):
+        if not all(ids) or ids[0] == ids[1]:
+            continue
+        previous = records.get(key, {})
+        if previous.get("source") == source and previous.get("taxids") == ids and previous.get("returned_taxids"):
+            return key, previous
+        estimate = query_timetree(*ids)
+        if estimate is not None:
+            return key, {"source": source, "taxids": ids, **estimate}
+    return key, {"source": "unavailable", "taxids": [], "age_mya": None}
 
 
 def build_distance_matrix(species_list, pair_times):
@@ -402,29 +388,25 @@ def main():
     timetree_cache_path = os.path.join(args.cache_dir, "timetree_cache.json")
 
     taxid_cache = load_cache(taxid_cache_path)
-    timetree_cache = load_cache(timetree_cache_path)
+    queries_path = os.path.join(args.cache_dir, "timetree_queries.json")
+    prior_queries = load_cache(queries_path)
+    queries = {}
 
     # Step 1: NCBI taxid lookup for all species
     log.info("Looking up NCBI taxonomy IDs...")
     taxid_map = {}
-    for sp in species_names:
-        tid = ncbi_taxid_lookup(sp, args.email, taxid_cache, taxid_cache_path)
-        if tid:
-            taxid_map[sp] = tid
-        else:
-            log.warning("Could not find taxid for '%s'", sp)
-
-    log.info("Found taxids for %d/%d species", len(taxid_map), len(species_names))
-
-    # Step 2: Pre-compute genus-level taxids for fallback queries
-    unique_genera = sorted(set(sp.split()[0] for sp in species_names))
-    log.info("Looking up %d unique genus taxids for fallback...", len(unique_genera))
     genus_taxid_map = {}
-    for genus in unique_genera:
-        genus_taxid_map[genus] = ncbi_taxid_lookup(
-            genus, args.email, taxid_cache, taxid_cache_path
-        )
-    save_cache(taxid_cache, taxid_cache_path)
+    for sp in species_names:
+        match = ncbi_taxid_lookup(sp, args.email, taxid_cache, taxid_cache_path)
+        if match["taxid"]:
+            taxid_map[sp] = match["taxid"]
+            genus_taxid_map[sp] = match.get("genus_taxid")
+        elif match["status"] == "unresolved" and len(sp.split()) >= 2:
+            # A named genus can still support comparisons between genera.
+            genus_taxid_map[sp] = ncbi_taxid_lookup(
+                sp.split()[0], args.email, taxid_cache, taxid_cache_path, genus=True
+            )
+    log.info("Resolved %d/%d names to species", len(taxid_map), len(species_names))
 
     # Step 3: Query TimeTree for all pairwise combinations
     pairs = list(combinations(species_names, 2))
@@ -433,7 +415,7 @@ def main():
     def _query_pair(pair):
         return query_timetree_pair(
             pair[0], pair[1], taxid_map, genus_taxid_map,
-            timetree_cache,
+            prior_queries,
         )
 
     found = 0
@@ -441,13 +423,16 @@ def main():
     with ThreadPoolExecutor(max_workers=args.workers) as executor:
         futures = {executor.submit(_query_pair, p): p for p in pairs}
         for future in as_completed(futures):
-            sp_a, sp_b, result = future.result()
-            if result is not None:
+            key, record = future.result()
+            queries[key] = record
+            if record["age_mya"] is not None:
                 found += 1
             else:
                 missing += 1
 
     # Save caches
+    timetree_cache = {key: record["age_mya"] for key, record in queries.items()}
+    save_cache(queries, queries_path)
     save_cache(timetree_cache, timetree_cache_path)
     save_cache(taxid_cache, taxid_cache_path)
 

@@ -7,11 +7,13 @@ process BUILD_REFERENCE_CHRONOGRAM {
     storeDir "${params.outdir}/species_trees/reference_chronogram"
 
     input:
+    path builder
     path species_names    // one species per line, Genus_species format
     val ncbi_email
 
     output:
     path "ref_chronogram.nwk"    , emit: chronogram
+    path "timetree_queries.json", emit: pair_sources
     path "taxid_cache.json"      , emit: taxid_cache
     path "timetree_cache.json"   , emit: timetree_cache
     path "dropped_species.txt"   , emit: dropped_species
@@ -25,7 +27,7 @@ process BUILD_REFERENCE_CHRONOGRAM {
     # Ensure HOME is writable (Singularity mounts host HOME read-only)
     export HOME=\$PWD
 
-    build_reference_chronogram.py \\
+    python3 "${builder}" \\
         --species-names ${species_names} \\
         --output ref_chronogram.nwk \\
         --email ${ncbi_email} \\
