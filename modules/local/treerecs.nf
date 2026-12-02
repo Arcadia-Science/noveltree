@@ -50,10 +50,11 @@ process RECONCILIATION_PRODUCTS {
     tuple val(meta), path("${meta.og}/_intermediate/${meta.og}_speciesEventCounts.txt"), optional: true, emit: species_counts
     tuple val(meta), path("${meta.og}/_intermediate/${meta.og}_perSpeciesCoverage.txt"), optional: true, emit: coverage
     tuple val(meta), path("${meta.og}/_intermediate/${meta.og}_eventCounts.txt"), optional: true, emit: totals
+    path "${meta.og}/${meta.og}_manifest.tsv", optional: true, emit: missing_manifest
     path "${meta.og}/${meta.og}_reconciliation.tsv"
     script:
     """
-    treerecs_products.py convert '${xml}' '${species}' '${mapping}' '${alignment}' '${meta.og}'
+    treerecs_products.py convert '${xml}' '${species}' '${mapping}' '${alignment}' '${meta.og}' '${params.treerecs_support}'
     """
 }
 
@@ -110,11 +111,6 @@ process FINALIZE_RECONCILIATION {
         status=ok
     fi
     printf 'family\tstatus\troot_length_allocation\n%s\t%s\tequal_halves\n' '${meta.og}' "\$status" > '${meta.og}/${meta.og}_refit.tsv'
-    base='reconciliations/treerecs/${meta.og}/${meta.og}'
-    fitted=''
-    if [ "\$status" = ok ]; then fitted="\${base}_reconciled_gft.newick"; fi
-    counts='reconciliations/treerecs/${meta.og}/_intermediate/${meta.og}'
-    printf 'family\tbackend\tstatus\tgene_tree\tnhx\txml\tsupport\tcount_basis\tschema_version\tevent_counts\tspecies_event_counts\tcoverage\tqc\n%s\ttreerecs\t%s\t%s\t%s_reconciliated.nhx\t%s_reconciliated.xml\t%s\tsingle_DL_reconciliation\t2\t%s_eventCounts.txt\t%s_speciesEventCounts.txt\t%s_perSpeciesCoverage.txt\t%s_refit.tsv\n' \
-        '${meta.og}' "\$status" "\$fitted" "\$base" "\$base" '${params.treerecs_support}' "\$counts" "\$counts" "\$counts" "\$base" > '${meta.og}/${meta.og}_manifest.tsv'
+    treerecs_products.py manifest '${meta.og}' "\$status" '${params.treerecs_support}'
     """
 }

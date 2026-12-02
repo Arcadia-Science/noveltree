@@ -25,7 +25,29 @@ def label_species(source, output):
     Phylo.write(tree, output, "newick", format_branch_length="%1.15g")
 
 
-def convert(xml, species_path, mapping_path, alignment, family):
+def write_manifest(family, status, support):
+    prefix = f"reconciliations/treerecs/{family}/{family}"
+    counts = f"reconciliations/treerecs/{family}/_intermediate/{family}"
+    history = status != "no_reconciliation"
+    row = {
+        "family": family, "backend": "treerecs", "status": status,
+        "gene_tree": f"{prefix}_reconciled_gft.newick" if status == "ok" else "",
+        "fitted_nhx": f"{prefix}_fitted.nhx" if status == "ok" else "",
+        "event_nhx": f"{prefix}_reconciliated.nhx" if history else "",
+        "xml": f"{prefix}_reconciliated.xml" if history else "",
+        "support": support, "count_basis": "single_DL_reconciliation", "schema_version": 3,
+        "event_counts": f"{counts}_eventCounts.txt" if history else "",
+        "species_event_counts": f"{counts}_speciesEventCounts.txt" if history else "",
+        "coverage": f"{counts}_perSpeciesCoverage.txt" if history else "",
+        "qc": f"{prefix}_refit.tsv" if history else f"{prefix}_reconciliation.tsv",
+    }
+    with (Path(family) / f"{family}_manifest.tsv").open("w", newline="") as handle:
+        table = csv.DictWriter(handle, fieldnames=row, delimiter="\t", lineterminator="\n")
+        table.writeheader()
+        table.writerow(row)
+
+
+def convert(xml, species_path, mapping_path, alignment, family, support):
     root = ET.parse(xml).getroot()
     for element in root.iter():
         element.tag = element.tag.rsplit("}", 1)[-1]
@@ -124,6 +146,7 @@ def convert(xml, species_path, mapping_path, alignment, family):
         f"{family}\t{status}\tsingle_DL_reconciliation\tunavailable\n"
     )
     if not roots:
+        write_manifest(family, status, support)
         return
     (gene_root,) = roots
     rows[xml_labels[gene_root.find("eventsRec")[0].attrib["speciesLocation"]]][
@@ -135,10 +158,10 @@ def convert(xml, species_path, mapping_path, alignment, family):
     out = Path(family)
     intermediate = out / "_intermediate"
     intermediate.mkdir(parents=True, exist_ok=True)
-    Phylo.write(observed, out / f"{family}_reconciliated.nhx", "newick")
+    Phylo.write(observed, out / f"{family}_reconciliated.nhx", "newick", plain=True)
     for node in observed.find_clades():
         node.comment = None
-    Phylo.write(observed, out / f"{family}_observed.newick", "newick")
+    Phylo.write(observed, out / f"{family}_observed.newick", "newick", plain=True)
     columns = [
         "speciations",
         "duplications",
@@ -182,8 +205,15 @@ if __name__ == "__main__":
     for name in ["xml", "species", "mapping", "alignment"]:
         convert_args.add_argument(name, type=Path)
     convert_args.add_argument("family")
+    convert_args.add_argument("support")
+    manifest = sub.add_parser("manifest")
+    manifest.add_argument("family")
+    manifest.add_argument("status", choices=["ok", "fit_failed"])
+    manifest.add_argument("support")
     args = parser.parse_args()
     if args.command == "label":
         label_species(args.source, args.output)
+    elif args.command == "manifest":
+        write_manifest(args.family, args.status, args.support)
     else:
-        convert(args.xml, args.species, args.mapping, args.alignment, args.family)
+        convert(args.xml, args.species, args.mapping, args.alignment, args.family, args.support)

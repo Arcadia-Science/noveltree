@@ -38,18 +38,23 @@ def test_compressed_loss_and_observed_tips(tmp_path, monkeypatch):
     <speciationLoss speciesLocation="AB"/><leaf speciesLocation="A" geneName="A_x"/>
     </eventsRec></clade><clade><eventsRec><leaf speciesLocation="C" geneName="C_y"/>
     </eventsRec></clade></clade></phylogeny></recGeneTree></recPhylo>""")
-    convert(Path("events"), Path("species"), Path("map"), Path("aln"), "OG1")
+    convert(Path("events"), Path("species"), Path("map"), Path("aln"), "OG1", "abayes")
     with Path("OG1/_intermediate/OG1_speciesEventCounts.txt").open() as source:
         counts = {r["species_label"]: r for r in csv.DictReader(source)}
     assert counts["B"]["losses"] == "1" and counts["B"]["presence"] == "0"
     assert counts["Node_1"]["origination"] == "1"
     tree = Phylo.read("OG1/OG1_reconciliated.nhx", "newick")
+    assert all(node.branch_length is None for node in tree.find_clades())
     assert tree.root.comment == "&&NHX:S=Node_1:D=N"
     assert sorted(t.name for t in tree.get_terminals()) == ["A_x", "C_y"]
 
     # Treerecs sometimes emits only the species tree. That family has no event counts.
     xml = Path("events").read_text().split("<recGeneTree>")[0] + "</recPhylo>"
     Path("events").write_text(xml)
-    convert(Path("events"), Path("species"), Path("map"), Path("aln"), "OG2")
+    convert(Path("events"), Path("species"), Path("map"), Path("aln"), "OG2", "abayes")
     assert "no_reconciliation" in Path("OG2/OG2_reconciliation.tsv").read_text()
     assert not Path("OG2/_intermediate").exists()
+    with Path("OG2/OG2_manifest.tsv").open() as handle:
+        row, = csv.DictReader(handle, delimiter="\t")
+    assert row["status"] == "no_reconciliation"
+    assert not any(row[key] for key in ("gene_tree", "event_nhx", "event_counts", "fitted_nhx"))

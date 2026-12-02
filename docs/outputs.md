@@ -58,7 +58,15 @@ unchanged. Normal Nextflow task caching and the stable published outputs support
 - `reconciliation_ready/`: Validated copies used by SpeciesRax and GeneRax. Leaf sets are checked against the cleaned alignment and authoritative mapping, multifurcations are resolved deterministically, and only missing, non-finite, non-positive, or out-of-bound branch lengths are clamped. Per-family `*_reconciliation_qc.tsv` files record every adjustment. The corresponding trees in `original/` are never modified.
 - `reconciled/`: Rooted gene trees with substitution lengths. Treerecs families appear here after RAxML-NG successfully fits their branch lengths.
 
-Treerecs writes each family’s results to `reconciliations/treerecs/{OG}/`. The `_reconciliated.xml` and `_reconciliated.nhx` files describe duplication and speciation events. Use `_fitted.nhx` or `_reconciled_gft.newick` for substitution lengths. The `_intermediate/` directory holds event counts and species coverage. Counts describe one duplication/loss history. Transfer fields in the legacy table format contain zero because Treerecs does not infer transfers. The reconciliation status records families for which Treerecs returned no history. The refit status and log identify failures in branch-length estimation. A failed fit leaves the event history available for profiles and orthology.
+Treerecs writes a run-wide index at `reconciliations/treerecs/family_manifest.tsv`. For branch-length analyses, select rows with `status=ok` and read the path in `gene_tree` (Newick) or `fitted_nhx` (with event labels).
+
+| Family status | Available results |
+|---|---|
+| `ok` | Duplication/loss history and a tree with fitted substitution lengths. |
+| `fit_failed` | Event history, counts, and the fit log. Both fitted-tree paths are empty. |
+| `no_reconciliation` | Status record only. This family contributes no counts to the profiles. |
+
+Each family's files are in `reconciliations/treerecs/{OG}/`. The event NHX (`_reconciliated.nhx`) and `_observed.newick` omit branch lengths. The XML describes the reconciliation, and `_intermediate/` holds species coverage and event counts from that single history. Treerecs models duplication and loss. The zero-filled transfer fields in the legacy count format do not measure transfer.
 
 GeneRax runs retain their existing `reconciliations/generax_per_species/` layout. Readers that select families by directory should use the directory for the backend that produced the run.
 - `time_calibrated/` *(zoogle mode only)*: Time-calibrated gene family trees dated using speciation node ages from the species tree.

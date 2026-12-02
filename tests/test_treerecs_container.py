@@ -1,3 +1,5 @@
+import csv
+
 import pytest
 
 from container_helpers import CONTAINER_TESTS, invoke
@@ -19,6 +21,11 @@ def test_treerecs_profiles_and_fitted_tree(tmp_path, model):
     family = results / "reconciliations/treerecs/OG1"
     succeeded = model == "LG"
     status = "ok" if succeeded else "fit_failed"
+    with (family.parent / "family_manifest.tsv").open() as handle:
+        row, = csv.DictReader(handle, delimiter="\t")
+    assert row["family"] == "OG1" and row["status"] == status
+    assert bool(row["gene_tree"]) == bool(row["fitted_nhx"]) == succeeded
+    assert (results / row["event_nhx"]).is_file()
     assert f"\t{status}\t" in (family / "OG1_refit.tsv").read_text()
     assert (family / "OG1_fitted.nhx").is_file() == succeeded
     assert (results / "gene_family_trees/reconciled/OG1_reconciled_gft.newick").is_file() == succeeded
