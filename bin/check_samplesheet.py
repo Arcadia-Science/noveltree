@@ -195,6 +195,9 @@ def check_samplesheet(file_in, file_out):
             else:
                 print_error("Samplesheet contains duplicate species identifiers!", "Line", line)
 
+    if len(species_mapping_dict) == 1:
+        print_error("NovelTree requires at least two distinct species; found 1.", f"Samplesheet: {file_in}")
+
     # Write normalized output
     if len(species_mapping_dict) > 0:
         out_dir = os.path.dirname(file_out)

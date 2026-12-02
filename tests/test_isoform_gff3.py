@@ -107,13 +107,13 @@ def test_ncbi_pair_selection_and_missing_annotation(tmp_path):
 def test_samplesheet_quoted_annotations_and_old_columns(tmp_path):
     source, output = tmp_path / "samples.csv", tmp_path / "checked.csv"
     source.write_text('species,input_data,input_type,annotation_gff3,filter_isoforms\n'
-                      'Test_species,input.faa,proteins,"s3://bucket/a,b.gff3.gz",yes\n')
+                      'Test_species,input.faa,proteins,"s3://bucket/a,b.gff3.gz",yes\nZ-other,input.fa,proteins,,no\n')
     check_samplesheet(source, output)
     with output.open() as handle:
         row = next(csv.DictReader(handle))
     assert row["species"] == "Test-species"
     assert row["annotation_gff3"] == "s3://bucket/a,b.gff3.gz"
-    source.write_text("species,input_data,input_type\nTest-species,input.fa,proteins\n")
+    source.write_text("species,input_data,input_type\nTest-species,input.fa,proteins\nZ-other,input.fa,proteins\n")
     check_samplesheet(source, output)
     with output.open() as handle:
         assert next(csv.DictReader(handle))["annotation_gff3"] == ""
