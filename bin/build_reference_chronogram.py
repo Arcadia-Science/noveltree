@@ -144,15 +144,17 @@ def resolve_species(name, records):
     return dict(submitted=name, status="scientific_name" if exact else "synonym",
                 taxid=taxon["TaxId"], scientific_name=taxon["ScientificName"],
                 matched_taxids=sorted(r["TaxId"] for r in matches),
-                genus_taxid=genus.get("TaxId"))
+                genus_taxid=genus.get("TaxId"),
+                lineage_taxids=[n["TaxId"] for n in lineage[:lineage.index(taxon) + 1]])
 
 
 def ncbi_taxid_lookup(species_name, email, taxid_cache, cache_path, *, genus=False):
     from Bio import Entrez
 
     key = ("genus:" if genus else "species-v2:") + species_name
-    if key in taxid_cache:
-        return taxid_cache[key]
+    cached = taxid_cache.get(key)
+    if isinstance(cached, dict) and (not cached["taxid"] or "lineage_taxids" in cached):
+        return cached
     Entrez.email = email
     field = "Scientific Name" if genus else "All Names"
     term = f'"{species_name}"[{field}]' + (" AND genus[Rank]" if genus else "")
@@ -160,7 +162,14 @@ def ncbi_taxid_lookup(species_name, email, taxid_cache, cache_path, *, genus=Fal
     ids = record["IdList"]
     count = int(record["Count"])
     if genus:
-        result = ids[0] if count == 1 else None
+        result = {"taxid": None}
+        if count == 1:
+            taxon, = taxonomy_request(Entrez.efetch, id=ids[0], retmode="xml")
+            if taxon["TaxId"] != ids[0] or taxon["Rank"] != "genus":
+                raise RuntimeError(f"Inconsistent genus record returned for {species_name}")
+            result = {"taxid": ids[0], "lineage_taxids": [
+                n["TaxId"] for n in [*taxon["LineageEx"], taxon]
+            ]}
     elif count != len(ids):
         result = dict(submitted=species_name, status="ambiguous", taxid=None)
     else:
@@ -233,7 +242,7 @@ def query_timetree(taxid_a, taxid_b):
     return None
 
 
-def query_timetree_pair(sp_a, sp_b, taxid_map, genus_taxid_map, records):
+def query_timetree_pair(sp_a, sp_b, taxid_map, genus_taxid_map, lineages, records):
     sp_a, sp_b = sorted((sp_a, sp_b))
     key = f"{sp_a}|{sp_b}"
     if taxid_map.get(sp_a) and taxid_map[sp_a] == taxid_map.get(sp_b):
@@ -246,9 +255,19 @@ def query_timetree_pair(sp_a, sp_b, taxid_map, genus_taxid_map, records):
             continue
         previous = records.get(key, {})
         if previous.get("source") == source and previous.get("taxids") == ids and previous.get("returned_taxids"):
-            return key, previous
-        estimate = query_timetree(*ids)
+            estimate = previous
+        else:
+            estimate = query_timetree(*ids)
         if estimate is not None:
+            returned = estimate["returned_taxids"]
+            # TimeTree can reverse the two endpoints. A shared ancestor on either
+            # side, or two identical endpoints, cannot distinguish these taxa.
+            if returned[0] == returned[1] or any(
+                tid in lineages[sp_a] and tid in lineages[sp_b] for tid in returned
+            ):
+                return key, {"source": "unavailable", "query_level": source, "taxids": ids,
+                             "returned_taxids": returned, "age_mya": None,
+                             "reason": "overlapping_returned_taxa"}
             return key, {"source": source, "taxids": ids, **estimate}
     return key, {"source": "unavailable", "taxids": [], "age_mya": None}
 
@@ -396,16 +415,21 @@ def main():
     log.info("Looking up NCBI taxonomy IDs...")
     taxid_map = {}
     genus_taxid_map = {}
+    lineages = {}
     for sp in species_names:
         match = ncbi_taxid_lookup(sp, args.email, taxid_cache, taxid_cache_path)
         if match["taxid"]:
             taxid_map[sp] = match["taxid"]
             genus_taxid_map[sp] = match.get("genus_taxid")
+            lineages[sp] = set(match["lineage_taxids"])
         elif match["status"] == "unresolved" and len(sp.split()) >= 2:
             # A named genus can still support comparisons between genera.
-            genus_taxid_map[sp] = ncbi_taxid_lookup(
+            genus = ncbi_taxid_lookup(
                 sp.split()[0], args.email, taxid_cache, taxid_cache_path, genus=True
             )
+            if genus["taxid"]:
+                genus_taxid_map[sp] = genus["taxid"]
+                lineages[sp] = set(genus["lineage_taxids"])
     log.info("Resolved %d/%d names to species", len(taxid_map), len(species_names))
 
     # Step 3: Query TimeTree for all pairwise combinations
@@ -414,7 +438,7 @@ def main():
 
     def _query_pair(pair):
         return query_timetree_pair(
-            pair[0], pair[1], taxid_map, genus_taxid_map,
+            pair[0], pair[1], taxid_map, genus_taxid_map, lineages,
             prior_queries,
         )
 
