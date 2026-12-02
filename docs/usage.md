@@ -280,8 +280,9 @@ Alternatively, you can use the test dataset provided by Arcadia Science [here](h
 
 | Parameter | Default | Description |
 |-----------|---------|-------------|
-| `time_calibration_method` | `"treePL"` | Species tree calibration method. Options: `treePL`, `PATHd8`. Gene family trees always use treePL with fixed smoothing |
-| `age_bracket` | `0.20` | Proportional bracket applied to calibration ages for both species tree and gene family tree dating (e.g., 0.20 = ±20%) |
+| `time_calibration_method` | `"treePL"` | Species tree calibration method. Options: `treePL`, `PATHd8`. Gene families use treePL with two or more calibrations and a strict clock with one |
+| `species_tree_cv` | `false` | Select smoothing by cross-validation when dating an inferred species tree with treePL. The default fits the tree once with smoothing 100. |
+| `age_bracket` | `0.20` | Fractional window around each calibration age. Gene families inherit the reference bounds for directly calibrated species nodes. |
 
 ---
 
@@ -582,7 +583,8 @@ GeneRax consume these audited copies from `gene_family_trees/reconciliation_read
 #### 14a. [`BUILD_REFERENCE_CHRONOGRAM`](../modules/local/build_reference_chronogram.nf) _(zoogle mode only)_:
 
 - Automatically builds a reference chronogram by querying TimeTree.org for pairwise divergence times
-- Queries species-level taxids first, with genus-level fallback for missing pairs
+- Resolves each scientific name or documented synonym to a single NCBI species. For a named strain or subspecies, it uses the species ancestor in NCBI Taxonomy. Ambiguous matches are skipped. The `species-v2:` records in `taxid_cache.json` give the submitted name, match status, and, for a successful match, the accepted name and taxon IDs.
+- Requests species-pair dates first. If a date is unavailable, it can query two distinct genera from the verified lineages. For an unresolved species name it can use an unambiguous genus name. `timetree_queries.json` records the IDs queried and the IDs returned by TimeTree. They can differ when TimeTree uses a higher taxon to estimate the split. Use a fresh `--outdir` to rebuild a previously stored reference.
 - Uses greedy-drop to remove species with the most missing pairwise times until a complete distance matrix is obtained (requires ≥4 species)
 - Constructs UPGMA tree via scipy, producing an ultrametric Newick tree
 - **Requires**: `ncbi_email` parameter for NCBI Entrez queries
@@ -592,7 +594,7 @@ GeneRax consume these audited copies from `gene_family_trees/reconciliation_read
 
 - Time-calibrates the inferred species tree against the reference chronogram (auto-built or user-provided)
 - Matches shared taxa between the inferred and reference trees, then uses treePL penalized likelihood to date the species tree
-- Applies `age_bracket` (default ±20%) around reference ages as min/max calibration bounds
+- Applies `age_bracket` (default ±20%) around reference ages. treePL uses fixed smoothing of 100. To select the value with the lowest finite cross-validation score, run with `--species_tree_cv` and a fresh `--outdir`. PATHd8 requires one fixed age, so it anchors the oldest retained calibration and applies the window to the others. Set the bracket to zero for exact calibrations.
 - **Optional**: `reference_time_tree` parameter with path to reference timetree (Newick format). If not provided, a chronogram is auto-built from TimeTree.org.
 - `time_calibration_method`: Method for calibration - "treePL" (default)
 
@@ -601,8 +603,9 @@ GeneRax consume these audited copies from `gene_family_trees/reconciliation_read
 - Time-calibrates gene family trees using speciation node ages from the dated species tree
 - Uses the reconciled gene tree to identify speciation nodes — only speciation events are used as calibration points (duplications are excluded)
 - Internal node labels (S/D) are stripped before dating to avoid confusing treePL
-- Uses treePL with fixed `smooth=10` (no cross-validation pass) to avoid CV instability on large gene trees
-- Calibration ages use `age_bracket` (default ±20%) around species tree node ages
+- With two or more calibrations, uses treePL with fixed `smooth=10` (no cross-validation pass) to avoid CV instability on large gene trees
+- Gene speciations mapped to a directly calibrated species node reuse its original reference interval, including the reference interval around the PATHd8 anchor. Other species nodes, including nodes from a user-supplied dated tree, get one window around their fitted or supplied age.
+- With one calibration, NovelTree anchors a strict molecular clock at the fitted or supplied species age. A single interval alone cannot identify both the rate and the absolute timescale. Families lacking a calibration or a valid fit retain their reconciled tree and receive a skip reason. Only successfully dated trees reach Zoogle.
 
 #### 16. [`PROTEIN_PROPERTIES`](../modules/local/protein_properties.nf) _(zoogle mode only)_:
 

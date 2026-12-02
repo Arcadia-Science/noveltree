@@ -70,14 +70,15 @@ Each family's files are in `reconciliations/treerecs/{OG}/`. The event NHX (`_re
 
 GeneRax runs retain their existing `reconciliations/generax_per_species/` layout. Readers that select families by directory should use the directory for the backend that produced the run.
 - `time_calibrated/` *(zoogle mode only)*: Time-calibrated gene family trees dated using speciation node ages from the species tree.
-  - `{OG}_dated.newick`: Time-calibrated gene family tree.
-  - `{OG}_calibrations.csv`: Speciation-node calibrations used for dating, with columns: `gf_mrca` (gene tree node), `age_mya` (species tree age), `tipA`/`tipB` (MRCA-defining tips), `n_desc_tips`, `events_node`, `min_mya`, `max_mya` (±`age_bracket`, default ±20%).
+  - `{OG}_dated.newick`: Gene family tree with validated dates, written only for successful fits.
+  - `{OG}_dating_status.tsv`: Whether the family was dated or skipped, the number of usable calibrations, and the reason for a skip. Zoogle uses only families whose status is `dated`. When reading an older results directory, check this status before using a dated Newick file.
+  - `{OG}_calibrations.csv`: Speciation-node calibrations used for dating, with columns: `gf_mrca` (gene tree node), `age_mya` (species tree age), `tipA`/`tipB` (MRCA-defining tips), `n_desc_tips`, `events_node`, `min_mya`, `max_mya` (the bounds used in the fit).
 
 **8.** `species_trees/`: Species trees organized by inference method.
 
 - `astral-pro3/`: The default inferred tree (`inferred_species_tree.newick`) carries local posterior probabilities and CASTLES-Pro branch lengths in substitutions per site. `astral_quartets.newick` is ASTER's original output with support for all three quartet resolutions around each internal branch. The log and rooting report accompany the trees.
 - `speciesrax/`: Rooted species tree from [SpeciesRax](https://github.com/BenoitMorel/GeneRax/wiki/SpeciesRax). Contains inferred species trees with support values (`inferred_species_tree.newick`, `species_tree_*.newick`, `starting_species_tree.newick`), the exact retained family manifest (`speciesrax_selected_families.tsv`), family-level filtering decisions (`speciesrax_family_selection.tsv`), retained coverage by species (`speciesrax_selected_species_coverage.tsv`), per-species event and coverage summaries, and run statistics.
-- `time_calibrated/`: Validated supplied chronogram, or the tree dated by Zoogle. Both routes write `time_calibrated_species_tree.newick`. Zoogle also writes a calibration log when it fits dates.
+- `time_calibrated/`: Validated supplied chronogram, or the tree dated by Zoogle. Both routes write `time_calibrated_species_tree.newick`. When it fits species dates, Zoogle also writes the calibration log and `species_calibrations.tsv`, which identifies each reference constraint by its two species and records its original age and bounds.
 
 **9.** `reconciliations/generax_per_species/` (GeneRax runs): Results from GeneRax gene-family tree/species tree reconciliation with joint optimization of gene tree topology and duplication/loss rates. Each gene family directory contains the key output files in a flat structure, plus a compressed archive of the full GeneRax output.
 
