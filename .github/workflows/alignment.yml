@@ -20,6 +20,12 @@ on:
       - 'tests/test_treerecs*.py'
       - 'tests/test_species_tree.py'
       - 'bin/zoogle/time_calibrate_species_tree.R'
+      - 'bin/zoogle/date_gene_family_tree.R'
+      - 'bin/zoogle/dating_bounds.R'
+      - 'modules/local/date_gene_family_trees.nf'
+      - 'modules/local/build_reference_chronogram.nf'
+      - 'bin/build_reference_chronogram.py'
+      - 'tests/test_reference_chronogram.py'
       - 'modules/local/time_calibrate_species_tree.nf'
       - 'subworkflows/local/zoogle.nf'
       - 'subworkflows/local/species_tree.nf'
@@ -37,8 +43,8 @@ jobs:
         with:
           version: '25.10.4'
       - run: docker pull arcadiascience/nt_magus_emma:1.0.2@sha256:9d4d50708ee665d9ebe991290879960db22f38617ff97a6915e934cda2e35eba
-      - run: python -m pip install pytest biopython
-      - run: python -m pytest -q tests/test_alignment_container.py tests/test_gene_trees_container.py tests/test_treerecs_container.py tests/test_treerecs_products.py tests/test_species_tree.py
+      - run: python -m pip install pytest biopython scipy
+      - run: python -m pytest -q tests/test_alignment_container.py tests/test_gene_trees_container.py tests/test_treerecs_container.py tests/test_treerecs_products.py tests/test_species_tree.py tests/test_reference_chronogram.py
         env:
           RUN_DOCKER_TESTS: '1'
       - name: Show failed alignment tasks
