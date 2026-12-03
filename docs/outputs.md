@@ -19,11 +19,11 @@ parsing, are the authoritative source of protein-to-species identity downstream.
 
 **2.** `protein_annotations/`: InterPro domain annotations obtained per each species for which UniProt accessions are available. Used by COGEQC to assess orthogroup quality during MCL inflation parameter selection.
 
-**3.** `blast/` contains the gzipped DIAMOND results for each query–target species pair. `blast_bundles/` contains one tar archive per query species for each search set (full analysis or MCL inflation test). OrthoFinder reads these archives. Both the individual results and the archives can be reused on rerun.
+**3.** `blast/` contains the gzipped DIAMOND results for each query–target species pair in the full dataset. With `--test_run_mcl`, the subset’s pairwise results are stored separately under `mcl_test/blast/` because OrthoFinder numbers species within each dataset. `blast_bundles/` contains one tar archive per query species for each search set (full analysis or MCL inflation test). OrthoFinder reads these archives. Both the individual results and the archives can be reused on rerun.
 
 **4.** `orthofinder/`: contains all results from OrthoFinder runs, including the MCL testing stage (`mcl_test_dataset`) and the full analysis using the best-performing inflation parameter (`complete_dataset`).
 
-- `mcl_test_dataset/`: Contains one directory per tested inflation parameter. Directory structure follows OrthoFinder convention - gene family sequences are not retained to save space.
+- `mcl_test_dataset/`: Contains one directory per tested inflation parameter. The subset’s prepared inputs and reusable clustering results are stored under `mcl_test/orthofinder/prep/` and `mcl_test/orthofinder/mcl/` at the root of the output directory. Directory structure follows OrthoFinder convention - gene family sequences are not retained to save space.
 - `complete_dataset/`: Contains OrthoFinder output for the best-performing inflation parameter following standard convention (using OrthoFinder's -os flag). Also contains the filtered orthogroup FASTAs:
   - `species_tree_og_fas/`: FASTA files for gene families used in species tree inference (conservative set: high species coverage, low copy number).
   - `gene_tree_og_fas/`: FASTA files for gene families used in gene-family tree inference (broader set: ≥4 species).
