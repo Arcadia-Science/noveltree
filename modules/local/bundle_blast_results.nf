@@ -17,6 +17,6 @@ process BUNDLE_BLAST_RESULTS {
     # DIAMOND output is already gzip-compressed. Store it in an uncompressed
     # tar archive so that large datasets are staged into OrthoFinder as one
     # archive per query species instead of one input per species pair.
-    tar -cf BlastBundle_${bundle_id}.tar *.txt.gz
+    tar -chf BlastBundle_${bundle_id}.tar *.txt.gz
     """
 }

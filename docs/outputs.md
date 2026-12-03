@@ -19,7 +19,7 @@ parsing, are the authoritative source of protein-to-species identity downstream.
 
 **2.** `protein_annotations/`: InterPro domain annotations obtained per each species for which UniProt accessions are available. Used by COGEQC to assess orthogroup quality during MCL inflation parameter selection.
 
-**3.** `diamond/`: contains the results of all pairwise comparisons of sequence similarity, between and within species using diamond BLASTP.  
+**3.** `blast/` contains the gzipped DIAMOND results for each query–target species pair. `blast_bundles/` contains one tar archive per query species for each search set (full analysis or MCL inflation test). OrthoFinder reads these archives. Both the individual results and the archives can be reused on rerun.
 
 **4.** `orthofinder/`: contains all results from OrthoFinder runs, including the MCL testing stage (`mcl_test_dataset`) and the full analysis using the best-performing inflation parameter (`complete_dataset`).
 

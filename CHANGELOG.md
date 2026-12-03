@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A dedicated reconciliation-ready tree layer that preserves original inferred trees while resolving multifurcations and bounding invalid branch lengths for SpeciesRax/GeneRax.
 
 ### Changed
+- DIAMOND searches stage only the numbered query FASTA and target database. OrthoFinder search bundles are stored once in `blast_bundles/`.
 - Species-tree dating with treePL now uses fixed smoothing of 100 by default. Enable `--species_tree_cv` to select smoothing by cross-validation.
 - Use a fresh output directory for dating with this revision. Earlier runs could publish undated families as dated and use the wrong treePL smoothing value. Gene dating now records skipped fits and reuses the original age bounds for shared calibrations.
 - Infer species trees with ASTRAL-Pro3 and CASTLES-Pro by default. Supply a rooted dated tree with `--dated_species_tree` to bypass inference and species-tree calibration, or select the earlier inference route with `--species_tree_method speciesrax`. Samplesheets require at least two distinct species.
