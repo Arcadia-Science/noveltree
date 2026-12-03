@@ -418,6 +418,7 @@ process {
 #### 3. [`DIAMOND_BLASTP`](../modules/nf-core-modified/diamond_blastp.nf):
 
 - `--ultra-sensitive`: Specified in [`conf/modules.config`](../conf/modules.config). By default, sequence similarity is assessed using the most sensitive (albeit slowest) method.
+- Once a query species has hits files for every target, NovelTree bundles them while other queries can continue. Resuming reuses verified bundles and any finished pairs from incomplete queries. For direct access to loose pair files, set `--keep_diamond_pairs` when starting the run.
 - [Diamond documentation](https://github.com/bbuchfink/diamond/wiki)
 
 #### 4. [`ORTHOFINDER_MCL`](../modules/local/orthofinder_mcl.nf):

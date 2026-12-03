@@ -3,6 +3,8 @@ import gzip
 import random
 import tarfile
 
+import pytest
+
 from container_helpers import CONTAINER_TESTS, INTEGRATION, invoke
 
 
@@ -25,7 +27,7 @@ def write_proteomes(tmp_path):
 def test_diamond_staging_and_bundle_reuse(tmp_path):
     species = write_proteomes(tmp_path)
     results = tmp_path / "results"
-    args = ["-c", str(INTEGRATION / "orthogroups.config"), "--inputs", str(tmp_path)]
+    args = ["-c", str(INTEGRATION / "orthogroups.config"), "--inputs", str(tmp_path), "--keep_diamond_pairs", "true"]
     invoke(tmp_path, "orthogroups.nf", results, args)
     searches = [p.parent for p in (tmp_path / "work").glob("*/*/.command.sh")
                 if "--query " in p.read_text() and "--db " in p.read_text()]
@@ -97,13 +99,15 @@ touch inflation_summaries.pdf version.txt
         names = {int(i): name.strip() for i, name in
                  (line.split(": ", 1) for line in ids.read_text().splitlines())}
         assert names == {i: f"{name}.fa" for i, name in enumerate(species)}
-        for i, query in enumerate(species):
-            for j, target in enumerate(species):
-                hits, = (root / "blast" / f"{query}_vs_{target}").glob("*.txt.gz")
-                assert hits.name == f"{prefix}{i}_{j}.txt.gz"
-                rows = gzip.decompress(hits.read_bytes()).decode().splitlines()
-                assert rows and all(row.split()[0].startswith(f"{i}_") and
-                                    row.split()[1].startswith(f"{j}_") for row in rows)
+        assert not list((root / "diamond_pending").rglob("*.txt.gz"))
+        route = dataset.removesuffix("_dataset")
+        for i in range(len(species)):
+            with tarfile.open(results / "blast_bundles" / f"BlastBundle_{route}_{i}.tar") as archive:
+                for j in range(len(species)):
+                    hits = archive.extractfile(f"{prefix}{i}_{j}.txt.gz").read()
+                    rows = gzip.decompress(hits).decode().splitlines()
+                    assert rows and all(row.split()[0].startswith(f"{i}_") and
+                                        row.split()[1].startswith(f"{j}_") for row in rows)
         for inflation in inflations:
             table = root / "orthofinder/mcl" / dataset / f"Results_Inflation_{inflation}/Orthogroups/Orthogroups.tsv"
             with table.open() as handle:
@@ -114,3 +118,66 @@ touch inflation_summaries.pdf version.txt
 
     log = invoke(tmp_path, "orthogroups.nf", results, [*args, "-resume"])
     assert "Submitted process" not in log
+
+
+@CONTAINER_TESTS
+def test_query_checkpoint_overlap_and_partial_recovery(tmp_path):
+    write_proteomes(tmp_path)
+    results = tmp_path / "results"
+    options = ["-c", str(INTEGRATION / "orthogroups.config"), "--inputs", str(tmp_path)]
+    gate = tmp_path / "interrupt.config"
+    gate.write_text("""
+process {
+    withName: 'DIAMOND_BLASTP' {
+        errorStrategy = 'finish'
+        beforeScript = {
+            if (fasta.simpleName != 'Species1' || db.simpleName != 'diamondDBSpecies2') return 'true'
+            return '''
+            for i in {1..90}; do
+                if [[ -s /fixture/results/blast_bundles/BlastBundle_complete_0.ready &&
+                      -s /fixture/results/blast_bundles/BlastBundle_complete_2.ready &&
+                      -s /fixture/results/diamond_pending/complete_1/Blast1_0.txt.gz &&
+                      -s /fixture/results/diamond_pending/complete_1/Blast1_1.txt.gz ]]; then
+                    echo "Injected interruption after other queries were bundled" >&2
+                    exit 88
+                fi
+                sleep 1
+            done
+            exit 89
+            '''
+        }
+    }
+}
+""".replace("/fixture/results", str(results)))
+    with pytest.raises(AssertionError, match="Injected interruption"):
+        invoke(tmp_path, "orthogroups.nf", results, [*options, "-c", str(gate)])
+
+    bundles = results / "blast_bundles"
+    pending = results / "diamond_pending"
+    first = bundles / "BlastBundle_complete_0.tar"
+    stamp = first.stat().st_mtime_ns
+    # Recreate the state left by an interruption partway through cleanup.
+    leftover = pending / "complete_0/Blast0_1.txt.gz"
+    leftover.parent.mkdir(exist_ok=True)
+    with tarfile.open(first) as archive:
+        leftover.write_bytes(archive.extractfile(leftover.name).read())
+
+    log = invoke(tmp_path, "orthogroups.nf", results, [*options, "-resume"])
+    submitted = [line for line in log.splitlines() if "Submitted process" in line]
+    searches = [line for line in submitted if ":DIAMOND_BLASTP " in line]
+    assert len(searches) == 1 and "Beta_vs_Gamma" in searches[0]
+    assert not list(pending.rglob("*.txt.gz"))
+    assert first.stat().st_mtime_ns == stamp
+
+    # A tar without its receipt cannot stand in for an unfinished query.
+    receipt = bundles / "BlastBundle_complete_0.ready"
+    receipt.unlink()
+    with tarfile.open(first) as archive:
+        for member in archive.getmembers():
+            path = pending / "complete_0" / member.name
+            path.parent.mkdir(exist_ok=True)
+            path.write_bytes(archive.extractfile(member).read())
+    log = invoke(tmp_path, "orthogroups.nf", results, options)
+    submitted = [line for line in log.splitlines() if "Submitted process" in line]
+    assert len(submitted) == 1 and "BUNDLE_BLAST_RESULTS (complete_0)" in submitted[0]
+    assert receipt.exists() and not list(pending.rglob("*.txt.gz"))

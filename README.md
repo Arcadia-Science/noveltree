@@ -288,7 +288,8 @@ flowchart TD
 
     ANNOT --> PREP_TEST["ORTHOFINDER_PREP<br/>(test subset)"]
     PREP_TEST --> BLAST_TEST["DIAMOND_BLASTP<br/>(test subset)"]
-    BLAST_TEST --> MCL_TEST["ORTHOFINDER_MCL<br/>(per inflation value)"]
+    BLAST_TEST --> BUNDLE_TEST["Bundle completed queries"]
+    BUNDLE_TEST --> MCL_TEST["ORTHOFINDER_MCL<br/>(per inflation value)"]
     MCL_TEST --> COGEQC["COGEQC<br/>Domain coherence scoring"]
     COGEQC --> SELECT["SELECT_INFLATION<br/>Best parameter"]
     SELECT --> BEST["Best inflation"]
@@ -296,7 +297,8 @@ flowchart TD
 
     PROTS --> PREP_ALL["ORTHOFINDER_PREP<br/>(all species)"]
     PREP_ALL --> BLAST_ALL["DIAMOND_BLASTP<br/>(all-vs-all)"]
-    BLAST_ALL --> MCL_ALL["ORTHOFINDER_MCL"]
+    BLAST_ALL --> BUNDLE_ALL["Bundle completed queries"]
+    BUNDLE_ALL --> MCL_ALL["ORTHOFINDER_MCL"]
     BEST --> MCL_ALL
     MCL_ALL -->|"conservative set<br/>(high coverage, low copy #)"| SPP_FAMS["Species-tree<br/>families"]
     MCL_ALL -->|"remaining set<br/>(≥4 species)"| GEN_FAMS["Gene-tree<br/>families"]

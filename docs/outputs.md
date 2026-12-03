@@ -19,7 +19,9 @@ parsing, are the authoritative source of protein-to-species identity downstream.
 
 **2.** `protein_annotations/`: InterPro domain annotations obtained per each species for which UniProt accessions are available. Used by COGEQC to assess orthogroup quality during MCL inflation parameter selection.
 
-**3.** `blast/` contains the gzipped DIAMOND results for each query–target species pair in the full dataset. With `--test_run_mcl`, the subset’s pairwise results are stored separately under `mcl_test/blast/` because OrthoFinder numbers species within each dataset. `blast_bundles/` contains one tar archive per query species for each search set (full analysis or MCL inflation test). OrthoFinder reads these archives. Both the individual results and the archives can be reused on rerun.
+**3.** `blast_bundles/` holds one tar archive per query species. Each archive contains the original gzipped DIAMOND hits, including files for searches with no hits. Full-run bundles use `complete_<query>` and MCL test bundles use `mcl_test_<query>`. Species numbers follow each dataset’s own `SpeciesIDs.txt`.
+
+The adjacent `.ready` file records the species-map digest, query identifier, and archive byte length after the member names have been checked. Keep it with the archive for restart. Incomplete queries keep their finished pairs in `diamond_pending/` (under `mcl_test/` for the subset). After a bundle is stored and verified, its temporary pairs are removed. If you need loose files, start with `--keep_diamond_pairs`. That retains `blast/<query>_vs_<target>/` for the full set and `mcl_test/blast/` for the subset. Existing runs with those directories retain their loose files. In a versioned S3 bucket, normal cleanup leaves noncurrent object versions. Reclaiming their storage depends on the bucket’s retention policy. NovelTree leaves that policy under the bucket owner’s control.
 
 **4.** `orthofinder/`: contains all results from OrthoFinder runs, including the MCL testing stage (`mcl_test_dataset`) and the full analysis using the best-performing inflation parameter (`complete_dataset`).
 

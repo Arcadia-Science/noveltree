@@ -8,15 +8,23 @@ process BUNDLE_BLAST_RESULTS {
 
     input:
     tuple val(bundle_id), path(blast_files)
+    val context
 
     output:
-    path "BlastBundle_${bundle_id}.tar", emit: archive
+    tuple val(bundle_id), path("BlastBundle_${bundle_id}.tar"), path("BlastBundle_${bundle_id}.ready"), emit: archive
 
     script:
+    def query = bundle_id.tokenize('_').last()
+    def prefix = bundle_id.startsWith('mcl_test_') ? 'TestBlast' : 'Blast'
+    def members = context.names.keySet().collect { target -> "${prefix}${query}_${target}.txt.gz".toString() }.sort()
+    if (blast_files.collect { it.name }.sort() != members) {
+        throw new IllegalArgumentException("Wrong DIAMOND targets for ${bundle_id}")
+    }
     """
-    # DIAMOND output is already gzip-compressed. Store it in an uncompressed
-    # tar archive so that large datasets are staged into OrthoFinder as one
-    # archive per query species instead of one input per species pair.
-    tar -chf BlastBundle_${bundle_id}.tar *.txt.gz
+    set -o pipefail
+    printf '%s\\n' ${members.join(' ')} > expected
+    tar -chf BlastBundle_${bundle_id}.tar -T expected
+    tar -tf BlastBundle_${bundle_id}.tar | cmp - expected
+    echo "${context.signature} ${bundle_id} \$(stat -c %s BlastBundle_${bundle_id}.tar)" > BlastBundle_${bundle_id}.ready
     """
 }

@@ -263,6 +263,11 @@
                     "default": false,
                     "description": "Restrict to gene families containing ALL species (fast smoke test)."
                 },
+                "keep_diamond_pairs": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Keep individual DIAMOND search files alongside each query bundle."
+                },
                 "test_run_mcl": {
                     "type": "boolean",
                     "default": false,

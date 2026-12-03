@@ -1,3 +1,4 @@
+include { DIAMOND_SEARCH_BUNDLES as DIAMOND_BUNDLES_ALL } from './diamond_search_bundles'
 //
 // Orthogroup inference: MCL inflation selection, OrthoFinder prep, DIAMOND, MCL clustering
 //
@@ -6,8 +7,6 @@ if (params.test_run_mcl) {
     include { MCL_INFLATION_SELECTION } from './mcl_inflation_selection'
 }
 include { ORTHOFINDER_PREP as ORTHOFINDER_PREP_ALL } from '../../modules/local/orthofinder_prep'
-include { DIAMOND_BLASTP as DIAMOND_BLASTP_ALL     } from '../../modules/nf-core-modified/diamond_blastp'
-include { BUNDLE_BLAST_RESULTS as BUNDLE_BLAST_RESULTS_ALL } from '../../modules/local/bundle_blast_results'
 include { ORTHOFINDER_MCL as ORTHOFINDER_MCL_ALL   } from '../../modules/local/orthofinder_mcl'
 
 workflow INFER_ORTHOGROUPS {
@@ -47,49 +46,13 @@ workflow INFER_ORTHOGROUPS {
     //
     ORTHOFINDER_PREP_ALL(complete_prots_list, "complete_dataset")
 
-    // Build species ID → name map from OrthoFinder's SpeciesIDs.txt
-    ch_spp_id_map = ORTHOFINDER_PREP_ALL.out.sppIDs
-        .map { file ->
-            def nameMap = [:]
-            file.text.trim().split('\n').each { line ->
-                def parts = line.split(': ')
-                nameMap[parts[0].trim()] = parts[1].replace('.fa', '')
-            }
-            nameMap
-        }
-
-    //
-    // All-v-All diamond/blastp
-    //
-    DIAMOND_BLASTP_ALL(
-        ORTHOFINDER_PREP_ALL.out.fastas.flatten(),
-        ORTHOFINDER_PREP_ALL.out.diamonds.flatten(),
-        "txt",
-        "false",
-        ch_spp_id_map
-    )
-
-    // Bundle the all-v-all search results by query species before passing
-    // them to OrthoFinder. Without this intermediate step, an N-species run
-    // stages N^2 individual BLAST files into a single AWS Batch task. Large
-    // datasets can overwhelm the generated Nextflow Bash staging wrapper.
-    ch_blast_groups = DIAMOND_BLASTP_ALL.out.txt
-        .map { blast ->
-            def matcher = blast.name =~ /^Blast(\d+)_/
-            if (!matcher.find()) {
-                throw new IllegalArgumentException("Unexpected DIAMOND output name: ${blast.name}")
-            }
-            tuple("complete_${matcher.group(1)}", blast)
-        }
-        .groupTuple()
-
-    BUNDLE_BLAST_RESULTS_ALL(ch_blast_groups)
+    DIAMOND_BUNDLES_ALL(ORTHOFINDER_PREP_ALL.out.fastas, ORTHOFINDER_PREP_ALL.out.diamonds, ORTHOFINDER_PREP_ALL.out.sppIDs, 'complete')
 
     // Using the best-performing inflation parameter, infer orthogroups for
     // all samples and apply the ordinary orthogroup filters once.
     ORTHOFINDER_MCL_ALL(
         ch_best_inflation,
-        BUNDLE_BLAST_RESULTS_ALL.out.archive.collect(),
+        DIAMOND_BUNDLES_ALL.out.archives,
         ORTHOFINDER_PREP_ALL.out.fastas,
         ORTHOFINDER_PREP_ALL.out.diamonds,
         ORTHOFINDER_PREP_ALL.out.sppIDs,

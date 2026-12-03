@@ -11,7 +11,8 @@ process DIAMOND_BLASTP {
     label 'process_diamond'
 
     storeDir {
-        def root = mcl_test == 'true' ? "${params.outdir}/mcl_test" : params.outdir
+        def root = dataset == 'mcl_test' ? "${params.outdir}/mcl_test" : params.outdir
+        if (!keep_pairs) return "${root}/diamond_pending/${dataset}_${fasta.simpleName - 'Species'}"
         "${root}/blast/${speciesPairName(fasta, db, spp_id_map)}"
     }
 
@@ -23,64 +24,40 @@ process DIAMOND_BLASTP {
     input:
     file(fasta)
     each file(db)
-    val output_extension
-    val mcl_test
+    val dataset
     val spp_id_map
+    val keep_pairs
 
     output:
-    path('*.blast*')    , optional: true, emit: blast
-    path('*.xml*')      , optional: true, emit: xml
-    path('*.txt*')      , optional: true, emit: txt
-    path('*.daa*')      , optional: true, emit: daa
-    path('*.sam*')      , optional: true, emit: sam
-    path('*.tsv*')      , optional: true, emit: tsv
-    path('*.paf*')      , optional: true, emit: paf
-    path "versions.yml" , emit: versions
+    path(result_name), emit: txt
+    path "versions.yml", optional: true, emit: versions
 
     when:
     task.ext.when == null || task.ext.when
 
     script:
     def args        = task.ext.args ?: ''
-    def testing_mcl = mcl_test.equals('true') ? "${mcl_test}" : "false"
-    switch ( output_extension ) {
-        case "blast": outfmt = 0; break
-        case "xml": outfmt = 5; break
-        case "txt": outfmt = 6; break
-        case "daa": outfmt = 100; break
-        case "sam": outfmt = 101; break
-        case "tsv": outfmt = 102; break
-        case "paf": outfmt = 103; break
-        default:
-            outfmt = '6';
-            output_extension = 'txt';
-            log.warn("Unknown output file format provided (${output_extension}): selecting DIAMOND default of tabular BLAST output (txt)");
-            break
-    }
+    def query = fasta.simpleName - 'Species'
+    def target = db.simpleName - 'diamondDBSpecies'
+    def prefix = dataset == 'mcl_test' ? 'TestBlast' : 'Blast'
+    def out_name = "${prefix}${query}_${target}.txt"
+    result_name = "${out_name}.gz"
     """
-    # Get the species name against which we're querying
-    spp_query=\$(echo $fasta | sed "s/Species//g" | sed 's/.fa//g' | sed 's|.*/||g')
-    sbb_db=\$(echo $db | sed "s/diamondDBSpecies//g" | sed 's/.dmnd//g' | sed 's|.*/||g')
-
-    if [ "$testing_mcl" == "true" ]; then
-        out_name="TestBlast\${spp_query}_\${sbb_db}.${output_extension}"
-    else
-        out_name="Blast\${spp_query}_\${sbb_db}.${output_extension}"
-    fi
-
     diamond \\
         blastp \\
-        --out \$out_name \\
-        --outfmt ${outfmt} \\
+        --out $out_name \\
+        --outfmt 6 \\
         --threads ${task.cpus} \\
         --query $fasta \\
         --compress 1 \\
         --db $db \\
         $args
 
-    cat <<-END_VERSIONS >> versions.yml
+    if [[ "${keep_pairs}" == true ]]; then
+    cat <<-END_VERSIONS > versions.yml
     "${task.process}":
         diamond: \$(diamond --version 2>&1 | tail -n 1 | sed 's/^diamond version //')
     END_VERSIONS
+    fi
     """
 }
