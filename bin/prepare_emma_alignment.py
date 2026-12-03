@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
 """Keep the complete EMMA alignment when masking query-only insertion columns."""
-import gzip
 import json
 import os
 import sys
 
 import numpy as np
 
+from pigz_writer import pigz_writer
 
-def prepare(full, masked, archive, report):
+
+def prepare(full, masked, archive, report, cpus=1):
     with open(report) as handle:
         details = json.load(handle)
     details["output"] = masked
@@ -24,7 +25,7 @@ def prepare(full, masked, archive, report):
     # The aligner writes one sequence per line. Only query-only residues are lowercase.
     keep = np.zeros(details["columns"], dtype=bool)
     with open(full, "rb") as src:
-        with gzip.open(archive, "wb", compresslevel=1) as dst:
+        with pigz_writer(archive, max(1, int(cpus) - 1)) as dst:
             for line in src:
                 dst.write(line)
                 if not line.startswith(b">"):

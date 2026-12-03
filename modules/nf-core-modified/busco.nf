@@ -5,10 +5,8 @@ process BUSCO {
     tag "$meta.id"
     label 'process_low_cpu'
 
-    conda (params.enable_conda ? "bioconda::busco=5.4.3" : null)
-    container "${ workflow.containerEngine == 'singularity' && !task.ext.singularity_pull_docker_container ?
-        'https://depot.galaxyproject.org/singularity/busco:5.4.3--pyhdfd78af_0':
-        'quay.io/biocontainers/busco:5.4.3--pyhdfd78af_0' }"
+    conda (params.enable_conda ? "bioconda::busco=5.4.3 conda-forge::pigz=2.8" : null)
+    container 'arcadiascience/noveltree_busco:5.4.3-pigz2.8@sha256:ee68454441b00bc99bf19496b824d0fc249d92796dc1be619dcefa41cfa72c30'
 
     input:
     tuple val(meta), path('tmp_input/*')
@@ -81,7 +79,8 @@ process BUSCO {
     mv ${prefix}_busco/*/short_summary.*.{json,txt} . || echo "Short summaries were not available: No genes were found."
 
     # Compress and then remove the busco dir, as these contain many largely unnecessary files:
-    tar -czvf ${prefix}_busco.tar.gz ${prefix}_busco/
+    set -o pipefail
+    tar -cf - ${prefix}_busco/ | pigz -p ${task.cpus} -c > ${prefix}_busco.tar.gz
     rm -r ${prefix}_busco/
 
     cat <<-END_VERSIONS > versions.yml

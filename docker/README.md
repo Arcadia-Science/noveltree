@@ -60,3 +60,7 @@ If an upstream repository is ever renamed, deleted, or made unavailable, **the p
 ### NT-MAGUS-EMMA
 
 Build the Linux AMD64 workflow image from the NovelTree checkout with `docker build --platform linux/amd64 -t arcadiascience/nt_magus_emma:1.0.2 docker/nt_magus_emma`. The image installs MAFFT 7.490 on PATH for EMMA query addition. The build context includes the EMMA patches and protein alignment driver.
+
+### Compression-enabled workflow images
+
+From `docker/pigz/`, run `docker buildx bake --load` to build the four Linux AMD64 images used for orthology extraction, NT-MAGUS-EMMA, GeneRax, and BUSCO. Each target adds the same statically linked pigz 2.8 binary to the tool image specified in `docker-bake.hcl`.

@@ -13,7 +13,7 @@ process NT_MAGUS_EMMA {
     """
     light_emma.py --workdir alignment-work -i '${fasta}' -o alignment-work/full.fa -t ${task.cpus} \
         --prefilter auto --insertions lowercase --report '${fasta.baseName}_emma.json'
-    prepare_emma_alignment.py alignment-work/full.fa '${fasta.baseName}_emma.fa' '${fasta.baseName}_emma_full.fa.gz' '${fasta.baseName}_emma.json'
+    prepare_emma_alignment.py alignment-work/full.fa '${fasta.baseName}_emma.fa' '${fasta.baseName}_emma_full.fa.gz' '${fasta.baseName}_emma.json' ${task.cpus}
     rm -rf alignment-work
     mkdir species_protein_maps
     cp '${family_map}' 'species_protein_maps/${fasta.baseName}_map.link'

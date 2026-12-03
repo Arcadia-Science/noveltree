@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A dedicated reconciliation-ready tree layer that preserves original inferred trees while resolving multifurcations and bounding invalid branch lengths for SpeciesRax/GeneRax.
 
 ### Changed
+- Ortholog and paralog pairs are written directly to gzip-compressed TSVs. Existing plain tables are left in place when a run produces its new compressed outputs. BUSCO, GeneRax and NT-MAGUS-EMMA also use pigz for their gzip archives.
 - MCL inflation tests now store their subset separately from the full dataset and reuse the clustering result for each inflation value independently. Use a fresh `--outdir` if an earlier run used `--test_run_mcl` and shared those directories.
 - DIAMOND searches stage only the numbered query FASTA and target database. OrthoFinder search bundles are stored once in `blast_bundles/`.
 - Species-tree dating with treePL now uses fixed smoothing of 100 by default. Enable `--species_tree_cv` to select smoothing by cross-validation.

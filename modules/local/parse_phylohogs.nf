@@ -1,7 +1,10 @@
 process PARSE_PHYLOHOGS {
     tag "$meta.og"
 
-    cpus 1
+    cpus {
+        def proteins = (meta.n_seq ?: 0) as long
+        Math.min(proteins >= 5000 ? 4 : 1, params.max_cpus as int)
+    }
     time { 4.h * task.attempt }
     memory {
         def n = (meta?.n_seq ?: 100) as long
@@ -13,7 +16,7 @@ process PARSE_PHYLOHOGS {
         requested.compareTo(max_mem) > 0 ? max_mem : requested
     }
 
-    container 'arcadiascience/phylo_profiles:1.0.0'
+    container 'arcadiascience/phylo_profiles:1.0.1@sha256:bf3c14210c635d8cd18308b8d2b9b3d6705b2107eb70b5d5fa23621964dc45d4'
 
     storeDir "${params.outdir}/orthology"
 
@@ -22,8 +25,8 @@ process PARSE_PHYLOHOGS {
     path species_tree
 
     output:
-    tuple val(meta), path("${meta.og}/${meta.og}_orthologs.tsv") , emit: orthologs
-    tuple val(meta), path("${meta.og}/${meta.og}_paralogs.tsv")  , emit: paralogs
+    tuple val(meta), path("${meta.og}/${meta.og}_orthologs.tsv.gz") , emit: orthologs
+    tuple val(meta), path("${meta.og}/${meta.og}_paralogs.tsv.gz")  , emit: paralogs
     path "${meta.og}/${meta.og}_hog_membership.tsv"    , emit: hog_membership
     path "spp_tree_node_lookup.tsv"                   , emit: node_lookup
 
@@ -34,7 +37,7 @@ process PARSE_PHYLOHOGS {
     def og = "${meta.og}"
     """
     mkdir -p ${og}
-    extract_relationships_from_nhx.py ${nhx_file} ${species_tree} ${og} ${og}/${og}
+    extract_relationships_from_nhx.py ${nhx_file} ${species_tree} ${og} ${og}/${og} ${task.cpus}
 
     cat <<-END_VERSIONS > versions.yml
     "${task.process}":

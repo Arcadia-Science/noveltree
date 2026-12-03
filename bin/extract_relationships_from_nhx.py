@@ -20,17 +20,19 @@ HOG membership (hierarchical):
   these indices to the full species tree node names is also emitted.
 
 Usage:
-  extract_relationships_from_nhx.py <nhx_file> <species_tree> <og_name> <outprefix>
+  extract_relationships_from_nhx.py <nhx_file> <species_tree> <og_name> <outprefix> [cpus]
 
 Outputs:
-  <outprefix>_orthologs.tsv       (gene1, gene2, og)
-  <outprefix>_paralogs.tsv        (gene1, gene2, og)
+  <outprefix>_orthologs.tsv.gz       (gene1, gene2, og)
+  <outprefix>_paralogs.tsv.gz        (gene1, gene2, og)
   <outprefix>_hog_membership.tsv  (protein_id, species, hog_id, og)
   spp_tree_node_lookup.tsv        (hog_id, spp_tree_node — same for all OGs)
 """
 
 import re
 import sys
+
+from pigz_writer import pigz_writer
 
 
 # ---------------------------------------------------------------------------
@@ -173,54 +175,32 @@ def build_spp_tree_node_index(spp_tree_file):
 
 
 # ---------------------------------------------------------------------------
-# Leaf collection (cached per subtree to avoid recomputation)
+# Leaf indices shared by both pair tables
 # ---------------------------------------------------------------------------
-def cache_leaves(node):
-    """Recursively cache the leaf list for every node (bottom-up)."""
-    if not node["children"]:
-        node["_leaves"] = [node["name"]]
-    else:
-        leaves = []
+def index_leaves(node, leaves):
+    """Index each subtree as a contiguous range in one ordered list of leaves."""
+    start = len(leaves)
+    if node["children"]:
         for child in node["children"]:
-            cache_leaves(child)
-            leaves.extend(child["_leaves"])
-        node["_leaves"] = leaves
+            index_leaves(child, leaves)
+    else:
+        leaves.append(node["name"])
+    node["leaf_range"] = range(start, len(leaves))
 
 
-# ---------------------------------------------------------------------------
-# Pair extraction — single traversal, streaming output
-# ---------------------------------------------------------------------------
-def extract_pairs(node, og, ortho_fh, para_fh):
-    """Traverse tree; at each internal node emit cross-child pairs."""
-    if not node["children"]:
-        return
-
-    # Determine event type
-    is_dup = node["nhx"].get("D", "N").startswith("Y")
-
-    # Emit pairs between all child combinations (handles polytomies)
+def extract_pairs(node, og, leaves, want_duplications, output):
     children = node["children"]
-    if len(children) >= 2:
-        for i in range(len(children)):
+    is_duplication = node["nhx"].get("D", "N").startswith("Y")
+    if is_duplication == want_duplications:
+        for i, left in enumerate(children):
             for j in range(i + 1, len(children)):
-                left_leaves = children[i]["_leaves"]
-                right_leaves = children[j]["_leaves"]
-
-                if is_dup:
-                    # Paralog pairs
-                    for g1 in left_leaves:
-                        for g2 in right_leaves:
-                            para_fh.write(f"{g1}\t{g2}\t{og}\n")
-                else:
-                    # Speciation: cross-child pairs are orthologs (including
-                    # same-species co-orthologs from post-speciation duplications)
-                    for g1 in left_leaves:
-                        for g2 in right_leaves:
-                            ortho_fh.write(f"{g1}\t{g2}\t{og}\n")
-
-    # Recurse into children
+                right = children[j]
+                for a in left["leaf_range"]:
+                    gene = leaves[a]
+                    for b in right["leaf_range"]:
+                        output.write(f"{gene}\t{leaves[b]}\t{og}\n")
     for child in children:
-        extract_pairs(child, og, ortho_fh, para_fh)
+        extract_pairs(child, og, leaves, want_duplications, output)
 
 
 # ---------------------------------------------------------------------------
@@ -267,9 +247,9 @@ def extract_hog_membership(node, og, node_index, rows=None, ancestor_hogs=None):
 # Main
 # ---------------------------------------------------------------------------
 def main():
-    if len(sys.argv) != 5:
+    if len(sys.argv) not in (5, 6):
         print(
-            "Usage: extract_relationships_from_nhx.py <nhx_file> <species_tree> <og_name> <outprefix>",
+            "Usage: extract_relationships_from_nhx.py <nhx_file> <species_tree> <og_name> <outprefix> [cpus]",
             file=sys.stderr,
         )
         sys.exit(1)
@@ -278,6 +258,9 @@ def main():
     spp_tree_file = sys.argv[2]
     og = sys.argv[3]
     prefix = sys.argv[4]
+    cpus = int(sys.argv[5]) if len(sys.argv) == 6 else 1
+    if cpus < 1:
+        raise ValueError("cpus must be positive")
 
     # Increase recursion limit for deep trees
     sys.setrecursionlimit(100_000)
@@ -297,31 +280,22 @@ def main():
 
     tree = parse_nhx_tree(nhx_string)
 
-    # Cache leaves bottom-up (O(n) total memory for leaf lists)
-    cache_leaves(tree)
+    leaves = []
+    index_leaves(tree, leaves)
+    # Traverse the nodes once per relationship. Each pair is emitted once and
+    # only one compressor is live, even when both tables are large.
+    for suffix, duplications in (("orthologs", False), ("paralogs", True)):
+        with pigz_writer(f"{prefix}_{suffix}.tsv.gz", max(1, cpus - 1), text=True) as pairs:
+            pairs.write("gene1\tgene2\tog\n")
+            extract_pairs(tree, og, leaves, duplications, pairs)
 
-    # Extract pairs and HOG membership — streaming to files
-    ortho_fh = open(f"{prefix}_orthologs.tsv", "w")
-    para_fh = open(f"{prefix}_paralogs.tsv", "w")
-    hog_fh = open(f"{prefix}_hog_membership.tsv", "w")
-    try:
-        # Headers
-        ortho_fh.write("gene1\tgene2\tog\n")
-        para_fh.write("gene1\tgene2\tog\n")
+    with open(f"{prefix}_hog_membership.tsv", "w") as hog_fh:
         hog_fh.write("protein_id\tspecies\thog_id\tog\n")
-
-        # Pairs
-        extract_pairs(tree, og, ortho_fh, para_fh)
-
         # HOG membership (hierarchical, sorted by HOG ID)
         hog_rows = extract_hog_membership(tree, og, node_index)
         hog_rows.sort(key=lambda r: (r[2], r[1], r[0]))  # sort by hog_id, species, protein
         for protein_id, species, hog_id, og_name in hog_rows:
             hog_fh.write(f"{protein_id}\t{species}\t{hog_id}\t{og_name}\n")
-    finally:
-        ortho_fh.close()
-        para_fh.close()
-        hog_fh.close()
 
 
 if __name__ == "__main__":

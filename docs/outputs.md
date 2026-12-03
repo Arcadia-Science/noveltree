@@ -37,6 +37,8 @@ OrthoFinder's native orthogroup membership and gene-count tables are retained
 unchanged. Normal Nextflow task caching and the stable published outputs support
 `-resume`; NovelTree does not maintain a second custom OrthoFinder checkpoint.
 
+Each reconciled family has two gzip-compressed pair tables under `orthology/<family>/`, named `<family>_orthologs.tsv.gz` and `<family>_paralogs.tsv.gz`. Read them directly with R’s `read.delim()` or pandas’ `read_csv(..., sep="\t")`. Both contain the columns `gene1`, `gene2`, and `og`. The HOG membership and species-tree node lookup remain plain TSV files.
+
 **5.** `orthogroup_summaries/`: Results from COGEQC.
 
 - A table reporting all calculated summary statistics for the orthogroups inferred for each inflation parameter.

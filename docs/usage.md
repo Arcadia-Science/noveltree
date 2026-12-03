@@ -572,7 +572,7 @@ GeneRax consume these audited copies from `gene_family_trees/reconciliation_read
 
 - Extracts ortholog/paralog pairs and hierarchical orthogroup (HOG) membership from the selected reconciliation output
 - Inputs: `_reconciliated.nhx` file + labeled species tree
-- Outputs: `{OG}_orthologs.tsv`, `{OG}_paralogs.tsv`, `{OG}_hog_membership.tsv`, `spp_tree_node_lookup.tsv`
+- Outputs: `{OG}_orthologs.tsv.gz`, `{OG}_paralogs.tsv.gz`, `{OG}_hog_membership.tsv`, `spp_tree_node_lookup.tsv`
 
 #### 13. [`PHYLO_PROFILES`](../modules/local/phylo_profiles.nf):
 
