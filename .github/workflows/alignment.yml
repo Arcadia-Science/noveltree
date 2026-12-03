@@ -11,6 +11,7 @@ on:
       - 'conf/modules.config'
       - 'modules/nf-core-modified/diamond_blastp.nf'
       - 'modules/local/bundle_blast_results.nf'
+      - 'modules/local/orthofinder_mcl.nf'
       - 'subworkflows/local/infer_orthogroups.nf'
       - 'subworkflows/local/mcl_inflation_selection.nf'
       - 'tests/test_diamond_staging.py'
