@@ -46,7 +46,6 @@ workflow MCL_INFLATION_SELECTION {
         // Run for the test set (used to determine the best value of the MCL
         // inflation parameter)
         DIAMOND_BLASTP_TEST(
-            mcl_test_prots,
             ORTHOFINDER_PREP_TEST.out.fastas.flatten(),
             ORTHOFINDER_PREP_TEST.out.diamonds.flatten(),
             "txt",

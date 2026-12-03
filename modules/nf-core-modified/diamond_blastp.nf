@@ -1,16 +1,16 @@
+def speciesPairName(query, database, speciesNames) {
+    def queryName = speciesNames[query.simpleName - 'Species'] ?: query.simpleName
+    def targetName = speciesNames[database.simpleName - 'diamondDBSpecies'] ?: database.simpleName
+    return "${queryName}_vs_${targetName}"
+}
+
 process DIAMOND_BLASTP {
     // Modified from nf-core to flexibly handle application to both complete and mcl-test datasets
 
-    tag "$meta.id"
+    tag { speciesPairName(fasta, db, spp_id_map) }
     label 'process_diamond'
 
-    storeDir {
-        def queryNum = (fasta.name =~ /Species(\d+)/)[0][1]
-        def dbNum = (db.name =~ /diamondDBSpecies(\d+)/)[0][1]
-        def queryName = spp_id_map[queryNum] ?: fasta.simpleName
-        def dbName = spp_id_map[dbNum] ?: db.simpleName
-        "${params.outdir}/blast/${queryName}_vs_${dbName}"
-    }
+    storeDir { "${params.outdir}/blast/${speciesPairName(fasta, db, spp_id_map)}" }
 
     conda (params.enable_conda ? "bioconda::diamond=2.0.15" : null)
     container "${ workflow.containerEngine == 'singularity' && !task.ext.singularity_pull_docker_container ?
@@ -18,7 +18,6 @@ process DIAMOND_BLASTP {
         'quay.io/biocontainers/diamond:2.0.15--hb97b32f_0' }"
 
     input:
-    tuple val(meta), path("*")
     file(fasta)
     each file(db)
     val output_extension

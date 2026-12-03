@@ -62,7 +62,6 @@ workflow INFER_ORTHOGROUPS {
     // All-v-All diamond/blastp
     //
     DIAMOND_BLASTP_ALL(
-        renamed_prots,
         ORTHOFINDER_PREP_ALL.out.fastas.flatten(),
         ORTHOFINDER_PREP_ALL.out.diamonds.flatten(),
         "txt",
