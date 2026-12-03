@@ -95,7 +95,7 @@ workflow MCL_INFLATION_SELECTION {
 
         // Now, from these orthogroup summaries, select the best inflation parameter
         best_inflation = SELECT_INFLATION(ch_cogeqc_summary, params.min_num_spp_per_og)
-            .best_inflation.text.trim().collect()
+            .best_inflation.map { selected -> selected.text.trim() }
         versions = versions.mix(SELECT_INFLATION.out.versions)
 
     emit:

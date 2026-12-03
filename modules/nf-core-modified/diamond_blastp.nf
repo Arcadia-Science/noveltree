@@ -10,7 +10,10 @@ process DIAMOND_BLASTP {
     tag { speciesPairName(fasta, db, spp_id_map) }
     label 'process_diamond'
 
-    storeDir { "${params.outdir}/blast/${speciesPairName(fasta, db, spp_id_map)}" }
+    storeDir {
+        def root = mcl_test == 'true' ? "${params.outdir}/mcl_test" : params.outdir
+        "${root}/blast/${speciesPairName(fasta, db, spp_id_map)}"
+    }
 
     conda (params.enable_conda ? "bioconda::diamond=2.0.15" : null)
     container "${ workflow.containerEngine == 'singularity' && !task.ext.singularity_pull_docker_container ?

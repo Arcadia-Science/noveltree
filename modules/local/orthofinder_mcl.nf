@@ -22,7 +22,7 @@ process ORTHOFINDER_MCL {
     path canonical_maps, arity: '0..*'
 
     output:
-    path("*/Results_Inflation*"),           emit: inflation_dir
+    path("${output_directory}/Results_Inflation_${mcl_inflation}"), emit: inflation_dir
     path("species_tree_og_fas/*.fa"),      emit: spptree_fas, optional: true
     path("gene_tree_og_fas/*.fa"),         emit: genetree_fas, optional: true
     path("all_ogs_counts.csv"),             emit: all_ogs, optional: true
