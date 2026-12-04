@@ -9,6 +9,11 @@ prefix=${prefix%.*}
 work=$PWD
 mkdir -p alignments/original/species_protein_maps
 cd alignments/original
+postprocess_failure() {
+    # Preserve a retry for a killed trimmer or properties process. Neither error should select FAMSA.
+    if (( $1 >= 128 )); then exit 75; fi
+    exit 65
+}
 alignment="${prefix}_${method}.fa"
 case "$method" in
     linsi) time mafft --thread "$threads" --localpair --maxiterate 1000 --anysymbol "$fasta" > "$alignment" ;;
@@ -16,7 +21,7 @@ case "$method" in
     emma)
         time light_emma.py --workdir alignment-work -i "$fasta" -o alignment-work/full.fa -t "$threads" \
             --prefilter auto --insertions lowercase --report "${prefix}_emma.json"
-        trap 'exit 65' ERR
+        trap 'postprocess_failure $?' ERR
         prepare_emma_alignment.py alignment-work/full.fa "$alignment" "${prefix}_emma_full.fa.gz" "${prefix}_emma.json" "$threads"
         rm -rf alignment-work
         ;;
@@ -24,7 +29,7 @@ case "$method" in
     *) echo "Unknown aligner $method" >&2; exit 65 ;;
 esac
 # Only a primary aligner failure should send this family to FAMSA.
-trap 'exit 65' ERR
+trap 'postprocess_failure $?' ERR
 cp "$mapping" "species_protein_maps/${prefix}_map.link"
 original="$PWD/$alignment"
 cleaned=$original
