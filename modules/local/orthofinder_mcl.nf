@@ -23,13 +23,13 @@ process ORTHOFINDER_MCL {
 
     output:
     path("${output_directory}/Results_Inflation_${mcl_inflation}"), emit: inflation_dir
-    path("species_tree_og_fas/*.fa"),      emit: spptree_fas, optional: true
-    path("gene_tree_og_fas/*.fa"),         emit: genetree_fas, optional: true
+    path("species_tree_og_fas"),            emit: spptree_fas, optional: true
+    path("gene_tree_og_fas"),               emit: genetree_fas, optional: true
     path("all_ogs_counts.csv"),             emit: all_ogs, optional: true
     path("spptree_core_ogs_counts.csv"),    emit: spptree_core_ogs, optional: true
     path("genetree_core_ogs_counts.csv"),   emit: genetree_core_ogs, optional: true
     path("og_fasta_metadata.tsv"),          emit: og_metadata, optional: true
-    path("family_maps/*_map.link"),         emit: family_maps, optional: true
+    path("family_maps"),                    emit: family_maps, optional: true
     path("speciesrax_family_selection.tsv"), emit: speciesrax_selection, optional: true
     path("speciesrax_selected_species_coverage.tsv"), emit: speciesrax_coverage, optional: true
 

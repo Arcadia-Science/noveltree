@@ -66,43 +66,39 @@ workflow INFER_ORTHOGROUPS {
         canonical_maps
     )
 
-    // Parse one compact manifest and join its resource metadata to the FASTA
-    // paths by orthogroup. This avoids controller-side reads of every FASTA.
-    ch_og_metadata = ORTHOFINDER_MCL_ALL.out.og_metadata
-        .splitCsv(header: true, sep: '\t')
-        .map { row ->
-            def meta = [
-                og: row.orthogroup,
-                n_seq: row.n_seq as int,
-                max_len: row.max_len as int,
-                n_species: row.n_species as int,
-            ]
-            tuple(row.orthogroup, row.family_set, meta)
+    // List each output directory once. Verify the complete manifest before
+    // releasing families, including after an interrupted storeDir upload.
+    families = ORTHOFINDER_MCL_ALL.out.og_metadata
+        .ifEmpty { error "Missing og_fasta_metadata.tsv in stored OrthoFinder results. Restore the manifest or move orthofinder/mcl aside and resume." }
+        .flatMap { manifest ->
+            def root = manifest.parent
+            def directories = [species_tree: 'species_tree_og_fas', gene_tree: 'gene_tree_og_fas']
+            def entries = [:].withDefault { dir ->
+                def path = root.resolve(dir)
+                if (!path.exists()) return [] as Set
+                java.nio.file.Files.newDirectoryStream(path).withCloseable { files ->
+                    files.collect { it.name } as Set
+                }
+            }
+            manifest.splitCsv(header: true, sep: '\t').collect { row ->
+                def og = row.orthogroup
+                def dir = directories[row.family_set]
+                if (!dir) throw new IllegalArgumentException("Unknown family set for ${og}: ${row.family_set}")
+                def fasta = "${og}.fa".toString()
+                def mapping = "${og}_map.link".toString()
+                if (!entries[dir].contains(fasta) || !entries.family_maps.contains(mapping)) {
+                    throw new IllegalStateException("Incomplete OrthoFinder output for ${og} under ${root}. Restore the missing file or move orthofinder/mcl aside and resume to rebuild from the DIAMOND bundles.")
+                }
+                def meta = [og: og, n_seq: row.n_seq as int, max_len: row.max_len as int, n_species: row.n_species as int]
+                tuple(row.family_set, meta, root.resolve(dir).resolve(fasta), root.resolve('family_maps').resolve(mapping))
+            }
         }
-
-    ch_spptree_metadata = ch_og_metadata
-        .filter { og, family_set, meta -> family_set == 'species_tree' }
-        .map { og, family_set, meta -> tuple(og, meta) }
-    ch_genetree_metadata = ch_og_metadata
-        .filter { og, family_set, meta -> family_set == 'gene_tree' }
-        .map { og, family_set, meta -> tuple(og, meta) }
-
-    ch_family_maps = ORTHOFINDER_MCL_ALL.out.family_maps
-        .flatten()
-        .map { mapping -> tuple(mapping.simpleName.replaceFirst(/_map$/, ''), mapping) }
-
-    ch_spptree_fas = ORTHOFINDER_MCL_ALL.out.spptree_fas
-        .flatten()
-        .map { fasta -> tuple(fasta.simpleName, fasta) }
-        .join(ch_spptree_metadata)
-        .join(ch_family_maps)
-        .map { og, fasta, meta, mapping -> tuple(meta, fasta, mapping) }
-    ch_genetree_fas = ORTHOFINDER_MCL_ALL.out.genetree_fas
-        .flatten()
-        .map { fasta -> tuple(fasta.simpleName, fasta) }
-        .join(ch_genetree_metadata)
-        .join(ch_family_maps)
-        .map { og, fasta, meta, mapping -> tuple(meta, fasta, mapping) }
+        .branch {
+            species: it[0] == 'species_tree'
+            gene:    it[0] == 'gene_tree'
+        }
+    ch_spptree_fas = families.species.map { familySet, meta, fasta, mapping -> tuple(meta, fasta, mapping) }
+    ch_genetree_fas = families.gene.map { familySet, meta, fasta, mapping -> tuple(meta, fasta, mapping) }
 
     // --test mode: keep only gene families that contain ALL species in the dataset.
     // This dramatically reduces the number of OGs for quick end-to-end smoke tests.

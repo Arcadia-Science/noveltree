@@ -61,6 +61,17 @@ def test_diamond_staging_and_bundle_reuse(tmp_path):
     assert "Submitted process" not in log
     assert stamps == {p: p.stat().st_mtime_ns for p in stamps}
 
+    # A partial directory can still satisfy Nextflow's storeDir check. Never
+    # release families from that directory until the missing member is restored.
+    family_map = next((results / "orthofinder/mcl/family_maps").glob("*_map.link"))
+    saved = tmp_path / family_map.name
+    family_map.rename(saved)
+    with pytest.raises(AssertionError, match="Incomplete OrthoFinder output"):
+        invoke(tmp_path, "orthogroups.nf", results, [*args, "-resume"])
+    saved.rename(family_map)
+    log = invoke(tmp_path, "orthogroups.nf", results, [*args, "-resume"])
+    assert "Submitted process" not in log
+
 
 @CONTAINER_TESTS
 def test_mcl_subset_and_full_run_share_outdir(tmp_path):
