@@ -1,20 +1,35 @@
 process ZOOGLE_ANALYSIS {
     tag "${meta.og}"
 
-    cpus { Math.min( 36 * task.attempt, params.max_cpus as int ) }
+    cpus { Math.min(2, params.max_cpus as int) }
     time { 6.h * task.attempt }
     memory {
-        def n = (meta?.n_seq ?: 50) as long
-        def L = (meta?.max_len ?: 500) as long
-        def dist_matrix_gb = n * n * 8L / (1024L * 1024L * 1024L)
-        def estimated_gb = Math.max(8L, (long)(dist_matrix_gb * 3L) + 4L)
-        def capped_gb = (int) Math.min(estimated_gb, 64L)
-        def requested = capped_gb.GB * task.attempt
-        def max_mem = params.max_memory as nextflow.util.MemoryUnit
-        requested.compareTo(max_mem) > 0 ? max_mem : requested
+        def limit = params.max_memory as nextflow.util.MemoryUnit
+        if (task.attempt > 1 && workflow.nextflow.version.matches('>=24.10.0')) {
+            def previous = new nextflow.util.MemoryUnit(task.previousTrace.memory as long)
+            def requested = task.previousTrace.exit == 137 ? previous * 2 : previous
+            return requested.compareTo(limit) > 0 ? limit : requested
+        }
+        def n = (meta.n_seq ?: 0) as long
+        def gib
+        if (n <= 0)           gib = 8
+        else if (n <= 500)    gib = 4
+        else if (n <= 1000)   gib = 8
+        else if (n <= 2500)   gib = 24
+        else if (n <= 5000)   gib = 64
+        else if (n <= 10000)  gib = 192
+        else {
+            // Dense distance and covariance matrices grow with the square of family size.
+            def scale = n / 10000.0d
+            gib = Math.ceil(192 * scale * scale)
+            if (gib > limit.toGiga()) return limit
+        }
+        // Releases before 24.10 lack the previous task trace; retain their per-attempt scaling.
+        def requested = (gib as long).GB * task.attempt
+        requested.compareTo(limit) > 0 ? limit : requested
     }
 
-    container 'arcadiascience/zoogle:1.2.0'
+    container 'arcadiascience/zoogle:1.3.0'
 
     storeDir "${params.outdir}/zoogle"
 
@@ -42,21 +57,23 @@ process ZOOGLE_ANALYSIS {
     task.ext.when == null || task.ext.when
 
     script:
-    def args = task.ext.args ?: ''
     """
-    #!/usr/bin/env Rscript
+    #!/usr/bin/env -S OPENBLAS_NUM_THREADS=${task.cpus} Rscript
+    library(zoogleKernels)
+    options(mc.cores = ${task.cpus})
 
     # Enable error tracing
     options(error = function() {
+        allocation_failed <- grepl("cannot allocate|std::bad_alloc|vector memory exhausted|out of memory", geterrmessage(), ignore.case = TRUE)
         traceback(2)
-        quit(status = 1)
+        quit(status = if (allocation_failed) 137L else 1L)
     })
 
     # Save the work directory path where input files are staged
     work_dir <- getwd()
     cat("Work directory:", work_dir, "\\n")
 
-    # Change to /opt/zoogle to source R scripts (they need to source C++ files with relative paths)
+    # The scoring scripts source their R dependencies relative to /opt/zoogle.
     setwd("/opt/zoogle")
     cat("Sourcing R scripts from /opt/zoogle...\\n")
     source("phylo_multivariate_distance_functions.R")

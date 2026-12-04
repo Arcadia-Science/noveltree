@@ -4,8 +4,10 @@ require(tidyr)
 require(Rcpp)
 require(RcppArmadillo)
 
-Rcpp::sourceCpp("./perm_test_across_non_ref.cpp")
-Rcpp::sourceCpp("./perm_test_within_non_ref.cpp")
+if (!require(zoogleKernels, quietly = TRUE)) {
+  Rcpp::sourceCpp("./perm_test_across_non_ref.cpp")
+  Rcpp::sourceCpp("./perm_test_within_non_ref.cpp")
+}
 # `dist_permute_test`:
 # Function to conduct permutation tests of distances within gene family.
 # Input:

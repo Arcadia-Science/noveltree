@@ -45,7 +45,7 @@ These scripts provide two key functionalities for the Noveltree pipeline:
 
 ## Modifications
 
-- **None** - These are exact copies from the source repository at the specified commit.
+- NovelTree controls the worker and BLAS thread counts during scoring and packages the native functions in the scoring image.
 
 ## Dependencies
 
@@ -63,8 +63,7 @@ These scripts provide two key functionalities for the Noveltree pipeline:
 
 ## Integration Notes
 
-- All R scripts use relative paths to source C++ files via `Rcpp::sourceCpp()`
-- C++ files are compiled at Docker build time
+- Scoring loads the installed `zoogleKernels` package in the workflow image. When sourcing the scripts directly without the package, Rcpp compiles the corresponding local C++ files.
 - Scripts are designed to work from this directory location
 
 ---

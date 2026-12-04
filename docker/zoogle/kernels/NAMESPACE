@@ -1,0 +1,3 @@
+useDynLib(zoogleKernels, .registration=TRUE)
+importFrom(Rcpp, evalCpp)
+exportPattern("^[a-z]")

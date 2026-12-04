@@ -1,0 +1,7 @@
+FROM arcadiascience/zoogle:1.2.0@sha256:fdcfc756e3463fa435a3cb03c3df2f92b29e6eccf10f14873818c78d1e524c5e
+
+COPY docker/zoogle/kernels /tmp/zoogleKernels
+COPY bin/zoogle/*.cpp /tmp/zoogleKernels/src/
+RUN Rscript -e "Rcpp::compileAttributes('/tmp/zoogleKernels')" && \
+    R CMD INSTALL /tmp/zoogleKernels && rm -rf /tmp/zoogleKernels
+COPY bin/zoogle/*functions.R bin/zoogle/*tests.R /opt/zoogle/

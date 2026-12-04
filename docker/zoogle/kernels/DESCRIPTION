@@ -1,0 +1,9 @@
+Package: zoogleKernels
+Version: 1.0.0
+Title: Compiled Protein Scoring Functions for NovelTree
+Description: Native functions for phylogenetic correction, protein distances and permutation tests.
+Authors@R: person("Arcadia", "Science", role = c("aut", "cre"), email = "austin.patton@arcadiascience.com")
+License: AGPL-3
+Imports: Rcpp
+LinkingTo: Rcpp, RcppArmadillo
+SystemRequirements: OpenBLAS

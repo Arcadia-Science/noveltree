@@ -4,6 +4,12 @@ on:
     paths:
       - 'docker/nt_magus_emma/**'
       - 'docker/pigz/**'
+      - 'docker/zoogle/**'
+      - 'bin/zoogle/*.cpp'
+      - 'bin/zoogle/*functions.R'
+      - 'bin/zoogle/*tests.R'
+      - 'modules/local/zoogle_analysis.nf'
+      - 'tests/test_zoogle_scoring_image.py'
       - 'bin/pigz_writer.py'
       - 'tests/test_pigz_writer.py'
       - 'modules/local/generax_per_*.nf'
@@ -61,7 +67,7 @@ jobs:
           version: '25.10.4'
       - run: docker pull arcadiascience/nt_magus_emma:1.0.3@sha256:f35f1b64e9de2e54b6021150a7d90749841a95a2559fd1829b211c7d42f9b72c
       - run: python -m pip install pytest biopython scipy
-      - run: python -m pytest -q tests/test_pigz_writer.py tests/test_alignment_container.py tests/test_gene_trees_container.py tests/test_treerecs_container.py tests/test_treerecs_products.py tests/test_species_tree.py tests/test_reference_chronogram.py tests/test_diamond_staging.py
+      - run: python -m pytest -q tests/test_pigz_writer.py tests/test_alignment_container.py tests/test_gene_trees_container.py tests/test_treerecs_container.py tests/test_treerecs_products.py tests/test_species_tree.py tests/test_reference_chronogram.py tests/test_diamond_staging.py tests/test_zoogle_scoring_image.py
         env:
           RUN_DOCKER_TESTS: '1'
       - name: Show failed alignment tasks

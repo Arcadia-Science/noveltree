@@ -1,7 +1,9 @@
 # Load the necessary libraries
 require(dplyr)
 require(phytools)
-Rcpp::sourceCpp("calculate_dist_stats.cpp")
+if (!require(zoogleKernels, quietly = TRUE)) {
+  Rcpp::sourceCpp("calculate_dist_stats.cpp")
+}
 source("centroid_distance_functions.R")
 
 # build_relationship_lookup:

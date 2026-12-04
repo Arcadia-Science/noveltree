@@ -1,9 +1,11 @@
 require(phytools)
 require(Rcpp)
 require(RcppArmadillo)
-Rcpp::sourceCpp("phylo_correction.cpp")
-Rcpp::sourceCpp("compute_inverse_covariance.cpp")
-Rcpp::sourceCpp("compute_chunk_distances.cpp")
+if (!require(zoogleKernels, quietly = TRUE)) {
+  Rcpp::sourceCpp("phylo_correction.cpp")
+  Rcpp::sourceCpp("compute_inverse_covariance.cpp")
+  Rcpp::sourceCpp("compute_chunk_distances.cpp")
+}
 # The following R-script contains a number of scripts that have been written
 # to, as efficiently as possible, calculate multivariate distances between
 # species or proteins, given a set of trait measurements and a corresponding
@@ -263,11 +265,17 @@ process_all_chunks <- function(pair_chunks, data_matrix, inv_cov) {
   n <- nrow(data_matrix)
   distance_matrix <- matrix(NA, n, n)
 
+  workers <- min(getOption("mc.cores", 1L), length(pair_chunks))
+  if ("package:zoogleKernels" %in% search() && workers > 1L) {
+    # Each fork handles independent pairs. Restore threaded BLAS for the parent.
+    previous_threads <- set_blas_threads(1L)
+    on.exit(set_blas_threads(previous_threads), add = TRUE)
+  }
   # Process the chunks in parallel for efficiency
   chunk_results <-
     parallel::mclapply(pair_chunks, process_single_chunk,
                        data_matrix = data_matrix, inv_cov = inv_cov,
-                       mc.cores = parallel::detectCores())
+                       mc.cores = workers)
 
   # Populate a distance matrix and set the diagonal equal to zero
   for (result in chunk_results) {

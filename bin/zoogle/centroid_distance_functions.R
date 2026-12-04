@@ -3,7 +3,9 @@
 # in a gene family, independent of any reference species.
 
 require(Rcpp)
-Rcpp::sourceCpp("centroid_species_perm_test.cpp")
+if (!require(zoogleKernels, quietly = TRUE)) {
+  Rcpp::sourceCpp("centroid_species_perm_test.cpp")
+}
 
 # calc_centroid_dists:
 # Compute Mahalanobis distance from each protein to the family centroid,
