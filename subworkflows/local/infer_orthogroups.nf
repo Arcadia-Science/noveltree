@@ -46,17 +46,16 @@ workflow INFER_ORTHOGROUPS {
     //
     ORTHOFINDER_PREP_ALL(complete_prots_list, "complete_dataset")
 
-    DIAMOND_BUNDLES_ALL(ORTHOFINDER_PREP_ALL.out.fastas, ORTHOFINDER_PREP_ALL.out.diamonds, ORTHOFINDER_PREP_ALL.out.sppIDs, 'complete')
+    DIAMOND_BUNDLES_ALL(ORTHOFINDER_PREP_ALL.out.prepared, 'complete')
 
     // Using the best-performing inflation parameter, infer orthogroups for
     // all samples and apply the ordinary orthogroup filters once.
     ORTHOFINDER_MCL_ALL(
         ch_best_inflation,
         DIAMOND_BUNDLES_ALL.out.archives,
-        ORTHOFINDER_PREP_ALL.out.fastas,
-        ORTHOFINDER_PREP_ALL.out.diamonds,
-        ORTHOFINDER_PREP_ALL.out.sppIDs,
-        ORTHOFINDER_PREP_ALL.out.seqIDs,
+        DIAMOND_BUNDLES_ALL.out.numbered_fastas,
+        ORTHOFINDER_PREP_ALL.out.prepared.map { it.resolve('SpeciesIDs.txt') },
+        ORTHOFINDER_PREP_ALL.out.prepared.map { it.resolve('SequenceIDs.txt') },
         "complete_dataset",
         complete_samplesheet,
         params.min_num_seq_per_og,

@@ -13,7 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A dedicated reconciliation-ready tree layer that preserves original inferred trees while resolving multifurcations and bounding invalid branch lengths for SpeciesRax/GeneRax.
 
 ### Changed
-- OrthoFinder uploads retained family FASTAs and species maps to S3 by directory. Each alignment task still stages its own FASTA and map.
+- OrthoFinder uploads retained family FASTAs and species maps to S3 by directory. Each alignment task still stages its own FASTA and map. The family files are stored once under `orthofinder/mcl/`. Preparation stores the numbered search inputs together, and clustering stages the completed hits, FASTAs and ID tables.
 - Reconciliation preparation records the final alignment width so dating can skip staging the alignment. Dating uses the original FASTA route for older QC files without a width. Zoogle records protein and species counts during property calculation so the headnode can check eligibility without downloading each property table. On reuse, previously stored property summaries without counts are regenerated once.
 - DIAMOND bundles each query as its targets finish. New runs retain verified bundles and retire the temporary pair files. Use `--keep_diamond_pairs` for permanent per-pair output. Existing per-pair directories are retained.
 - Ortholog and paralog pairs are written directly to gzip-compressed TSVs. Existing plain tables are left in place when a run produces its new compressed outputs. BUSCO, GeneRax and NT-MAGUS-EMMA also use pigz for their gzip archives.

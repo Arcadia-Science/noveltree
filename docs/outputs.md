@@ -35,7 +35,7 @@ The adjacent `.ready` file records the species-map digest, query identifier, and
   - `speciesrax_family_selection.tsv`: Upstream SpeciesRax eligibility decisions and exclusion reasons derived from the native gene-count table.
   - `speciesrax_selected_species_coverage.tsv`: Per-species coverage among families routed to SpeciesRax.
 
-The full run records each retained family and its track in `orthofinder/mcl/og_fasta_metadata.tsv`. NovelTree checks that every listed FASTA and species map is present before passing individual paths to alignment. If a stored upload is incomplete, restore the missing files or move `orthofinder/mcl/` aside and resume. NovelTree can then rebuild clustering from the stored DIAMOND bundles.
+The family FASTA directories and `family_maps/` live under `orthofinder/mcl/`. Older runs may also have copies directly under `orthofinder/`. The full run records each retained family and its track in `orthofinder/mcl/og_fasta_metadata.tsv`. NovelTree checks that every listed FASTA and species map is present before passing individual paths to alignment. If a stored upload is incomplete, restore the missing files or move `orthofinder/mcl/` aside and resume. NovelTree can then rebuild clustering from the stored DIAMOND bundles.
 
 OrthoFinder's native orthogroup membership and gene-count tables are retained
 unchanged. Normal Nextflow task caching and the stable published outputs support

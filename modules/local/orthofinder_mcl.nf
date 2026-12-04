@@ -10,7 +10,6 @@ process ORTHOFINDER_MCL {
     each mcl_inflation
     file(blast_bundles)
     file(fasta)
-    file(db)
     file(sppIDs)
     file(seqIDs)
     val output_directory

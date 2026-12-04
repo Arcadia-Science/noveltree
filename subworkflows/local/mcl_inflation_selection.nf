@@ -31,17 +31,16 @@ workflow MCL_INFLATION_SELECTION {
 
         ORTHOFINDER_PREP_TEST(mcl_test_prots_list, "mcl_test_dataset")
 
-        DIAMOND_BUNDLES_TEST(ORTHOFINDER_PREP_TEST.out.fastas, ORTHOFINDER_PREP_TEST.out.diamonds, ORTHOFINDER_PREP_TEST.out.sppIDs, 'mcl_test')
+        DIAMOND_BUNDLES_TEST(ORTHOFINDER_PREP_TEST.out.prepared, 'mcl_test')
 
         // First determine the optimal MCL inflation parameter, and then
         // subsequently use this for full orthogroup inference.
         ORTHOFINDER_MCL_TEST(
             ch_inflation,
             DIAMOND_BUNDLES_TEST.out.archives,
-            ORTHOFINDER_PREP_TEST.out.fastas,
-            ORTHOFINDER_PREP_TEST.out.diamonds,
-            ORTHOFINDER_PREP_TEST.out.sppIDs,
-            ORTHOFINDER_PREP_TEST.out.seqIDs,
+            DIAMOND_BUNDLES_TEST.out.numbered_fastas,
+            ORTHOFINDER_PREP_TEST.out.prepared.map { it.resolve('SpeciesIDs.txt') },
+            ORTHOFINDER_PREP_TEST.out.prepared.map { it.resolve('SequenceIDs.txt') },
             "mcl_test_dataset",
             [],   // samplesheet — not used for mcl_test_dataset
             0,    // min_num_seqs — not used for mcl_test_dataset

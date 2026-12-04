@@ -11,10 +11,7 @@ process ORTHOFINDER_PREP {
     val output_directory
 
     output:
-    path "**.dmnd"           , emit: diamonds
-    path "**.fa"             , emit: fastas
-    path "**SequenceIDs.txt" , emit: seqIDs
-    path "**SpeciesIDs.txt"  , emit: sppIDs
+    path "${output_directory}/OrthoFinder/Results_*/WorkingDirectory", type: 'dir', arity: '1', emit: prepared
 
     script:
     """

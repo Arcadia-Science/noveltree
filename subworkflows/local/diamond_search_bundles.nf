@@ -39,9 +39,7 @@ def retireSearches(pending, expected) {
 
 workflow DIAMOND_SEARCH_BUNDLES {
     take:
-    fastas
-    databases
-    species_ids
+    prepared
     dataset
 
     main:
@@ -50,14 +48,25 @@ workflow DIAMOND_SEARCH_BUNDLES {
     // Preserve the documented per-pair layout when continuing older runs.
     existingPairs = root.resolve('blast').exists()
     keep = params.keep_diamond_pairs || existingPairs
-    context = species_ids.map { ids ->
-        def text = ids.text
+    context = prepared.map { dir ->
+        def text = dir.resolve('SpeciesIDs.txt').text
         def names = text.readLines().collectEntries { line ->
             def (key, name) = line.split(': ', 2)
             [(key): name.replaceFirst(/\.fa$/, '')]
         }
+        def files = java.nio.file.Files.newDirectoryStream(dir).withCloseable { entries ->
+            entries.collect { it.name } as Set
+        }
+        def expected = names.keySet().collectMany { n ->
+            ["Species${n}.fa".toString(), "diamondDBSpecies${n}.dmnd".toString()]
+        } + 'SequenceIDs.txt'
+        def missing = expected.findAll { !files.contains(it) }
+        if (missing) throw new IllegalStateException("Incomplete OrthoFinder preparation in ${dir}: missing ${missing.take(3)}")
         [names: names, signature: text.sha256()]
     }.first()
+    numbered = prepared.combine(context)
+    fastas = numbered.map { dir, ctx -> ctx.names.keySet().collect { n -> dir.resolve("Species${n}.fa") } }.first()
+    databases = numbered.flatMap { dir, ctx -> ctx.names.keySet().collect { n -> dir.resolve("diamondDBSpecies${n}.dmnd") } }
     queries = fastas.flatten().combine(context).map { fasta, ctx ->
         def query = fasta.simpleName - 'Species'
         def id = "${dataset}_${query}"
@@ -73,7 +82,7 @@ workflow DIAMOND_SEARCH_BUNDLES {
         pending: true
     }
 
-    DIAMOND_BLASTP(queries.pending.map { fasta, id, archive -> fasta }, databases.flatten(),
+    DIAMOND_BLASTP(queries.pending.map { fasta, id, archive -> fasta }, databases,
         dataset, context, keep)
 
     grouped = DIAMOND_BLASTP.out.txt.combine(context).map { result, ctx ->
@@ -117,4 +126,5 @@ workflow DIAMOND_SEARCH_BUNDLES {
 
     emit:
     archives = bundles
+    numbered_fastas = fastas
 }

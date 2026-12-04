@@ -53,6 +53,16 @@ def test_diamond_staging_and_bundle_reuse(tmp_path):
                 assert archive.extractfile(member).read() == pair_data[member.name]
                 assert gzip.decompress(pair_data[member.name]).strip()
 
+    for directory in ["species_tree_og_fas", "gene_tree_og_fas", "family_maps"]:
+        assert not (results / "orthofinder" / directory).exists()
+    assert (results / "orthofinder/complete_dataset/Results_Inflation_1.5/Orthogroups/Orthogroups.tsv").is_file()
+    prep = results / "orthofinder/prep"
+    assert not list(prep.glob("*.fa"))
+    assert len(list(prep.rglob("*.dmnd"))) == len(species)
+    clustering, = [p.parent for p in (tmp_path / "work").glob("*/*/.command.sh")
+                   if "Expand one archive per query" in p.read_text()]
+    assert not list(clustering.glob("*.dmnd"))
+
     table, = (results / "orthofinder/mcl").rglob("Orthogroups.tsv")
     memberships = {frozenset(row.split("\t")[1:]) for row in table.read_text().splitlines()[1:]}
     assert memberships == {frozenset(f"{name}_{i}" for name in species) for i in range(4)}
