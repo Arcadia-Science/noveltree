@@ -29,7 +29,7 @@ process ZOOGLE_ANALYSIS {
         requested.compareTo(limit) > 0 ? limit : requested
     }
 
-    container 'arcadiascience/zoogle:1.3.0'
+    container 'arcadiascience/zoogle:1.3.0@sha256:49a40a15e0cf5df2af69c736886e3dc494efe91a332bbe887aecd0e770ef045e'
 
     storeDir "${params.outdir}/zoogle"
 
