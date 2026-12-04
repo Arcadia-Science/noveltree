@@ -1,3 +1,5 @@
+include { PROTEIN_PROPERTIES } from '../../modules/local/protein_properties'
+
 // Explicit single-aligner routes.
 if (!(params.aligner in ['auto','adaptive','nt-magus-emma'])) {
     if (params.aligner == "witch") {
@@ -11,10 +13,10 @@ if (!(params.aligner in ['auto','adaptive','nt-magus-emma'])) {
 
 // Primary aligners and FAMSA fallback for size-based and EMMA routes.
 if (params.aligner in ['auto','adaptive','nt-magus-emma']) {
-    include { MAFFT_TIER1                         } from '../../modules/local/mafft_tier1'
-    include { NT_MAGUS_EMMA                } from '../../modules/local/nt_magus_emma'
-    include { FAMSA as FAMSA_TIER3                } from '../../modules/local/famsa'
-    include { FAMSA as FAMSA_FALLBACK             } from '../../modules/local/famsa'
+    include { ALIGN_FAMILY as MAFFT_TIER1 } from '../../modules/local/align_family'
+    include { ALIGN_FAMILY as NT_MAGUS_EMMA } from '../../modules/local/align_family'
+    include { ALIGN_FAMILY as FAMSA_TIER3 } from '../../modules/local/align_family'
+    include { ALIGN_FAMILY as FAMSA_FALLBACK } from '../../modules/local/align_family'
 }
 
 if (params.msa_trimmer == "clipkit") {
@@ -35,6 +37,7 @@ if (params.iqtree_fasttree_fallback && params.tree_method == "iqtree") {
     include { FASTTREE as FASTTREE_FALLBACK   } from '../../modules/local/fasttree'
 }
 include { IQTREE as SUPPORT_FASTTREE } from '../../modules/nf-core-modified/iqtree'
+
 include { PREPARE_RECONCILIATION_TREE } from '../../modules/local/prepare_reconciliation_tree'
 
 workflow INFER_GENE_TREES {
@@ -70,13 +73,13 @@ workflow INFER_GENE_TREES {
         }.set { tier2_routed }
 
         // Tier 1: MAFFT E-INS-i or L-INS-i (small families, ≤200 seqs)
-        MAFFT_TIER1(tier1_routed.needs_aligner)
+        MAFFT_TIER1(tier1_routed.needs_aligner, params.mafft_mode ?: 'linsi')
 
         // Tier 2: NT-MAGUS-EMMA (above the small-family cutoff by default)
-        NT_MAGUS_EMMA(tier2_routed.needs_aligner)
+        NT_MAGUS_EMMA(tier2_routed.needs_aligner, 'emma')
 
         // Tier 3: FAMSA2 with accuracy flags (large families, >50,000 seqs)
-        FAMSA_TIER3(tiered.tier3)
+        FAMSA_TIER3(tiered.tier3, 'famsa')
 
         // Detect vanished OGs: present in input but absent from output.
         // Any failure (tool or infrastructure) is ignored by Nextflow,
@@ -110,41 +113,41 @@ workflow INFER_GENE_TREES {
             newly_failed_tier1
                 .mix(newly_failed_tier2)
                 .mix(tier1_routed.has_famsa)
-                .mix(tier2_routed.has_famsa)
+                .mix(tier2_routed.has_famsa), 'famsa'
         )
 
-        // Combine successful primary alignments with fallback
-        all_msas = MAFFT_TIER1.out.msas
-            .mix(NT_MAGUS_EMMA.out.msas)
-            .mix(FAMSA_TIER3.out.msas)
-            .mix(FAMSA_FALLBACK.out.msas)
-
-        all_map_links = MAFFT_TIER1.out.map_link
-            .mix(NT_MAGUS_EMMA.out.map_link)
-            .mix(FAMSA_TIER3.out.map_link)
-            .mix(FAMSA_FALLBACK.out.map_link)
-
+        ch_property_tables = MAFFT_TIER1.out.summary_stats.mix(NT_MAGUS_EMMA.out.summary_stats,
+            FAMSA_TIER3.out.summary_stats, FAMSA_FALLBACK.out.summary_stats)
+        if (params.msa_trimmer == 'none') {
+            all_msas = MAFFT_TIER1.out.msas.mix(NT_MAGUS_EMMA.out.msas, FAMSA_TIER3.out.msas, FAMSA_FALLBACK.out.msas)
+            all_map_links = MAFFT_TIER1.out.original_map.mix(NT_MAGUS_EMMA.out.original_map,
+                FAMSA_TIER3.out.original_map, FAMSA_FALLBACK.out.original_map)
+        } else {
+            all_msas = MAFFT_TIER1.out.trimmed.mix(NT_MAGUS_EMMA.out.trimmed, FAMSA_TIER3.out.trimmed, FAMSA_FALLBACK.out.trimmed)
+            all_map_links = MAFFT_TIER1.out.trimmed_map.mix(NT_MAGUS_EMMA.out.trimmed_map,
+                FAMSA_TIER3.out.trimmed_map, FAMSA_FALLBACK.out.trimmed_map)
+        }
+        cleaned_msas = all_msas.filter { meta, msa -> msa.size() > 0 }
+        map_link = all_map_links.filter { meta, mapping -> mapping.size() > 0 }
     } else {
         fallback_rows = Channel.empty()
-        // ── Legacy single-aligner path ──────────────────────────────────
+        ch_property_tables = Channel.empty()
         ALIGN_SEQS(fas)
-
         all_msas = ALIGN_SEQS.out.msas
         all_map_links = ALIGN_SEQS.out.map_link
-    }
-
-    if (params.msa_trimmer != 'none') {
-        trim_inputs = all_msas
-            .map { meta, msa -> tuple(meta.og, meta, msa) }
-            .join(all_map_links.map { meta, mapping -> tuple(meta.og, mapping) })
-            .map { og, meta, msa, mapping -> tuple(meta, msa, mapping) }
-        TRIM_MSAS(trim_inputs)
-        // Filter out empty files (QC-failed OGs produce empty placeholders for storeDir)
-        map_link = TRIM_MSAS.out.map_link.filter { meta, f -> f.size() > 0 }
-        cleaned_msas = TRIM_MSAS.out.cleaned_msas.filter { meta, f -> f.size() > 0 }
-    } else {
-        map_link = all_map_links
-        cleaned_msas = all_msas
+        if (params.msa_trimmer != 'none') {
+            TRIM_MSAS(all_msas.join(all_map_links))
+            // Filter out empty files (QC-failed OGs produce empty placeholders for storeDir)
+            map_link = TRIM_MSAS.out.map_link.filter { meta, f -> f.size() > 0 }
+            cleaned_msas = TRIM_MSAS.out.cleaned_msas.filter { meta, f -> f.size() > 0 }
+        } else {
+            map_link = all_map_links
+            cleaned_msas = all_msas
+        }
+        if (params.zoogle) {
+            PROTEIN_PROPERTIES(fas.map { meta, fasta, mapping -> tuple(meta, fasta) }.join(cleaned_msas))
+            ch_property_tables = PROTEIN_PROPERTIES.out.summary_stats
+        }
     }
 
     if (params.tree_method == "iqtree") {
@@ -216,6 +219,7 @@ workflow INFER_GENE_TREES {
     PREPARE_RECONCILIATION_TREE(reconciliation_inputs)
 
     emit:
+    property_tables = ch_property_tables
     fallback_rows
     phylogeny = PREPARE_RECONCILIATION_TREE.out.tree
     treerecs_input = PREPARE_RECONCILIATION_TREE.out.treerecs

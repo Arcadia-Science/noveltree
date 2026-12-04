@@ -218,8 +218,7 @@ workflow NOVELTREE {
     // 8. Zoogle: physicochemical properties + phylogenetic distance analysis (conditional)
     if (params.zoogle) {
         ZOOGLE(
-            INFER_ORTHOGROUPS.out.spptree_fas,
-            INFER_ORTHOGROUPS.out.genetree_fas,
+            SPECIESTREE_GENE_FAMILIES.out.property_tables.mix(REMAINING_GENE_FAMILIES.out.property_tables),
             RECONCILE_TREES.out.all_clean_msas,
             RECONCILE_TREES.out.reconcile_trees,
             family_qc,

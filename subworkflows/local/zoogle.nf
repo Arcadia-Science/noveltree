@@ -2,15 +2,14 @@
 // Zoogle: physicochemical properties, time calibration, dating, and phylo-distance analysis
 //
 
-include { PROTEIN_PROPERTIES; eligiblePropertyTables } from '../../modules/local/protein_properties'
+include { eligiblePropertyTables } from '../../modules/local/protein_properties'
 include { TIME_CALIBRATE_SPECIES_TREE } from '../../modules/local/time_calibrate_species_tree'
 include { DATE_GENE_FAMILY_TREES; successfullyDatedTrees; datingInputs } from '../../modules/local/date_gene_family_trees'
 include { ZOOGLE_ANALYSIS             } from '../../modules/local/zoogle_analysis'
 
 workflow ZOOGLE {
     take:
-    spptree_fas            // [ val(meta), path(fasta) ]
-    genetree_fas           // [ val(meta), path(fasta) ]
+    alignment_properties
     all_clean_msas         // [ val(meta), path(msa) ]
     reconcile_trees   // [ val(meta), path(tree) ]
     family_qc              // [meta, reconciliation-prep QC]
@@ -22,23 +21,11 @@ workflow ZOOGLE {
     reference_tree         // same rooted chronogram used for SpeciesRax rooting
 
     main:
-    //
-    // PROTEIN_PROPERTIES: physicochemical properties and AA composition for all gene families
-    //
-    // Orthogroup routing also carries the authoritative mapping used by the
-    // alignment/reconciliation path. Zoogle only needs the original FASTA.
-    ch_all_og_original_fas = spptree_fas
-        .mix(genetree_fas)
-        .map { meta, fasta, family_map -> tuple(meta, fasta) }
-    ch_physchem_input = ch_all_og_original_fas.join(all_clean_msas)
-    PROTEIN_PROPERTIES(ch_physchem_input)
-
-    //
     if (params.dated_species_tree) {
         dated_species = species_tree
         age_bounds = Channel.value([])
     } else {
-        TIME_CALIBRATE_SPECIES_TREE(["time_calibrate_species_tree.R", "dating_bounds.R"].collect { file("${projectDir}/bin/zoogle/${it}") },
+        TIME_CALIBRATE_SPECIES_TREE(["time_calibrate_species_tree.R", "dating_bounds.R"].collect { file("${moduleDir}/../../bin/zoogle/${it}") },
                                     species_tree, reference_tree, params.time_calibration_method, params.age_bracket, params.species_tree_cv)
         dated_species = TIME_CALIBRATE_SPECIES_TREE.out.calibrated_tree
         age_bounds = TIME_CALIBRATE_SPECIES_TREE.out.bounds.first()
@@ -52,13 +39,13 @@ workflow ZOOGLE {
         .combine(dated_species)
 
     DATE_GENE_FAMILY_TREES(ch_dating_input, params.age_bracket, age_bounds,
-        ["date_gene_family_tree.R", "dating_bounds.R"].collect { file("${projectDir}/bin/zoogle/${it}") })
+        ["date_gene_family_tree.R", "dating_bounds.R"].collect { file("${moduleDir}/../../bin/zoogle/${it}") })
 
     //
     // ZOOGLE_ANALYSIS: phylogenetic distance analysis with validation filter
     //
     ch_zoogle_input = successfullyDatedTrees(DATE_GENE_FAMILY_TREES.out.dated_gft, DATE_GENE_FAMILY_TREES.out.status)
-        .join(eligiblePropertyTables(PROTEIN_PROPERTIES.out.summary_stats))
+        .join(eligiblePropertyTables(alignment_properties))
 
     // Combine relationship files per OG: [og, ortho_file, para_file]
     ch_relationships = orthologs

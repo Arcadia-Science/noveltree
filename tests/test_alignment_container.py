@@ -36,7 +36,7 @@ def test_alignment_tracks(tmp_path, trimmer):
     report = (out / 'alignments/famsa_fallbacks.tsv').read_text().splitlines()
     assert report[0] == 'family\tprimary_aligner\treason'
     assert [line.split('\t')[0] for line in report[1:]] == ['OGfallback']
-    repeated = invoke(tmp_path, 'alignments.nf', out, args)
+    repeated = invoke(tmp_path, 'alignments.nf', out, [*args, '-resume'])
     assert 'Submitted process' not in repeated
 
 

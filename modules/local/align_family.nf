@@ -1,0 +1,50 @@
+process ALIGN_FAMILY {
+    tag "${meta.og}"
+    cpus { Math.min( 36 * task.attempt, params.max_cpus as int ) }
+    time { [[12.h * task.attempt, task.ext.trim_time ?: 0.h].max(), params.max_time as nextflow.util.Duration].min() }
+    memory {
+        def n = (meta?.n_seq ?: 5000) as long
+        def L = (meta?.max_len ?: 500) as long
+        def L_aln = L * 3L
+        def nCpus = task.cpus as long
+        // Progressive alignment: profiles + parallel DP matrices (one per concurrent merge)
+        def profile_bytes = n * L_aln * 96L          // 24 symbols × 4 bytes
+        def dp_bytes = L_aln * L_aln * 16L
+        def parallel_merges = (long) Math.min(nCpus, Math.max(1L, (long) Math.sqrt(n as double)))
+        def estimated_gb = Math.max(32L, (long)((profile_bytes + dp_bytes * parallel_merges) / (1024L * 1024L * 1024L)) + 2L)
+        def capped_gb = (int) Math.min(estimated_gb, 256L)
+        def requested = capped_gb.GB * task.attempt
+        def max_mem = params.max_memory as nextflow.util.MemoryUnit
+        requested.compareTo(max_mem) > 0 ? max_mem : requested
+    }
+
+    container { method == "emma" ? params.nt_magus_emma_container : params.family_alignment_container }
+    publishDir "${params.outdir}", mode: params.publish_dir_mode
+    input:
+    tuple val(meta), path(fasta), path(mapping)
+    val method
+
+    output:
+    tuple val(meta), path("alignments/original/${prefix}_${method}.fa"), emit: msas
+    tuple val(meta), path("alignments/original/species_protein_maps/${prefix}_map.link"), emit: original_map
+    tuple val(meta), path("alignments/trimmed/${prefix}_${method}_${params.msa_trimmer}.fa"), optional: true, emit: trimmed
+    tuple val(meta), path("alignments/trimmed/species_protein_maps/${prefix}_${method}_map.link"), optional: true, emit: trimmed_map
+    path "alignments/original/${prefix}_emma.json", optional: true
+    path "alignments/original/${prefix}_emma_full.fa.gz", optional: true
+    path "alignments/trimmed/removed_sites/*", optional: true
+    path "alignments/trimmed/log_files/*", optional: true
+    tuple val(meta), path("protein_properties/aa-summary-stats/per-family-summaries/aa-physical-properties/${meta.og}_summary_statistics.csv"),
+        path("protein_properties/family-counts/${meta.og}.tsv"), optional: true, emit: summary_stats
+    path "protein_properties/aa-summary-stats/per-family-summaries/aa-physical-property-sds/*", optional: true
+    path "protein_properties/aa-summary-stats/per-family-summaries/aa-physical-property-autocorr/*", optional: true
+    path "protein_properties/aa-summary-stats/per-family-summaries/aa-counts/*", optional: true
+    path "protein_properties/aa-summary-stats/per-family-summaries/aa-proportions/*", optional: true
+
+    script:
+    prefix = fasta.baseName
+    def args = method == 'famsa' ? (task.ext.args ?: '') : ''
+    """
+    align_family.sh '${method}' '${meta.og}' '${fasta}' '${mapping}' ${task.cpus} \\
+        '${params.msa_trimmer}' ${params.min_ungapped_length} ${params.min_num_seq_per_og} ${params.min_num_spp_per_og} ${params.zoogle ?: false} ${args}
+    """
+}

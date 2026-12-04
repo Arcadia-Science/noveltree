@@ -243,10 +243,15 @@
                     "description": "MAFFT algorithm for tier-1 alignment. L-INS-i is the default; E-INS-i is also available.",
                     "enum": ["einsi", "linsi"]
                 },
+                "family_alignment_container": {
+                    "type": "string",
+                    "default": "docker.io/arcadiascience/family_alignment_small@sha256:219cca5248d3398577115f1d2adf1f800d89932bff82fd20f48abf521f10d6f0",
+                    "description": "Combined MAFFT and FAMSA worker with trimming and Zoogle property tools."
+                },
                 "nt_magus_emma_container": {
                     "type": "string",
-                    "default": "arcadiascience/nt_magus_emma:1.0.3@sha256:f35f1b64e9de2e54b6021150a7d90749841a95a2559fd1829b211c7d42f9b72c",
-                    "description": "Container for the NovelTree MAGUS–EMMA alignment workflow."
+                    "default": "docker.io/arcadiascience/family_alignment@sha256:6187b4febc9ba1ffee0bb37f4ae78e2959ef0f6a007b726272692bba07f01e25",
+                    "description": "Combined NT-MAGUS-EMMA worker with trimming and Zoogle property tools."
                 },
                 "align_tier1_max": {
                     "type": "integer",

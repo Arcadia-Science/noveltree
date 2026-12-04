@@ -1,0 +1,80 @@
+#!/usr/bin/env bash
+# Run from a family task directory. Keep every public output under its final relative path.
+set -euo pipefail
+method=$1 family=$2 fasta=$(realpath "$3") mapping=$(realpath "$4") threads=$5
+trimmer=$6 min_length=$7 min_proteins=$8 min_species=$9 properties=${10}
+shift 10
+prefix=$(basename "$fasta")
+prefix=${prefix%.*}
+work=$PWD
+mkdir -p alignments/original/species_protein_maps
+cd alignments/original
+alignment="${prefix}_${method}.fa"
+case "$method" in
+    linsi) time mafft --thread "$threads" --localpair --maxiterate 1000 --anysymbol "$fasta" > "$alignment" ;;
+    einsi) time mafft --thread "$threads" --genafpair --maxiterate 1000 --ep 0 --anysymbol "$fasta" > "$alignment" ;;
+    emma)
+        time light_emma.py --workdir alignment-work -i "$fasta" -o alignment-work/full.fa -t "$threads" \
+            --prefilter auto --insertions lowercase --report "${prefix}_emma.json"
+        trap 'exit 65' ERR
+        prepare_emma_alignment.py alignment-work/full.fa "$alignment" "${prefix}_emma_full.fa.gz" "${prefix}_emma.json" "$threads"
+        rm -rf alignment-work
+        ;;
+    famsa) time famsa -t "$threads" "$@" "$fasta" "$alignment" ;;
+    *) echo "Unknown aligner $method" >&2; exit 65 ;;
+esac
+# Only a primary aligner failure should send this family to FAMSA.
+trap 'exit 65' ERR
+cp "$mapping" "species_protein_maps/${prefix}_map.link"
+original="$PWD/$alignment"
+cleaned=$original
+cd "$work"
+if [[ $trimmer != none ]]; then
+    mkdir -p alignments/trimmed/species_protein_maps
+    cd alignments/trimmed
+    stem=${alignment%.fa}
+    cleaned="$PWD/${stem}_${trimmer}.fa"
+    case "$trimmer" in
+        clipkit)
+            time /opt/trim/bin/clipkit "$original" -o unfiltered.fa
+            width=$(awk '!/^>/{print length; exit}' unfiltered.fa)
+            if (( width >= min_length )); then
+                /opt/trim/bin/seqmagick convert --min-ungapped-length "$min_length" unfiltered.fa "$cleaned"
+            fi
+            rm unfiltered.fa
+            ;;
+        cialign)
+            args=()
+            if (( min_length )); then args+=(--remove_short "--remove_min_length=$min_length"); fi
+            time /opt/cialign/bin/CIAlign --infile "$original" --outfile_stem="$stem" "${args[@]}" \
+                --crop_divergent_min_prop_ident=0.25 --crop_divergent_min_prop_nongap=0.25 --crop_ends \
+                --remove_insertions --insertion_min_size=5 --insertion_max_size=200 \
+                --remove_divergent --remove_divergent_minperc=0.15
+            mv "${stem}_cleaned.fasta" "$cleaned"
+            mkdir removed_sites log_files
+            mv *removed.txt removed_sites/
+            mv *log.txt log_files/
+            ;;
+        *) echo "Unknown trimmer $trimmer" >&2; exit 65 ;;
+    esac
+    filtered_map="species_protein_maps/${stem}_map.link"
+    if [[ -s $cleaned ]]; then
+        subset_gene_species_map.py --mapping "$mapping" --fasta "$cleaned" --output "$filtered_map"
+        n=$(grep -c '^>' "$cleaned" || true)
+        species=$(cut -f2 "$filtered_map" | sort -u | wc -l)
+    else
+        n=0 species=0
+    fi
+    if (( n < min_proteins || species < min_species )); then
+        : > "$cleaned"
+        : > "$filtered_map"
+        exit 0
+    fi
+fi
+if [[ $properties == true ]]; then
+    cd "$work"
+    mkdir protein_properties
+    cd protein_properties
+    export PATH="/opt/properties/bin:$PATH"
+    time prepare_zoogle_properties.py "$family" "$fasta" "$cleaned"
+fi
