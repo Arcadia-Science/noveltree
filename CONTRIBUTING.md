@@ -62,6 +62,12 @@ Sensible defaults for process resource requirements (CPUs / memory / time) for a
 
 The process resources can be passed on to the tool dynamically within the process with the `${task.cpu}` and `${task.memory}` variables in the `script:` block.
 
+### Staging files on AWS Batch
+
+Declare the files each task reads. When a single task produces many small files together, a directory output lets Batch upload them with one recursive transfer. A manifest can then supply individual file paths to downstream tasks. Stage a directory as an input when the consumer needs its contents. Check that an interrupted transfer can be detected before reusing the directory.
+
+Check where `storeDir`, `publishDir` and the active profile place each output. Keep a second copy when a documented consumer or restart path needs it. For changes repeated across families, compare stage-in, command runtime and stage-out on representative small and large families. Record object counts and bytes as well as elapsed time.
+
 ### Naming schemes
 
 Please use the following naming schemes, to make it easy to understand what is going where.
