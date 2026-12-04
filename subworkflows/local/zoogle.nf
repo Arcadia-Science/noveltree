@@ -2,9 +2,9 @@
 // Zoogle: physicochemical properties, time calibration, dating, and phylo-distance analysis
 //
 
-include { PROTEIN_PROPERTIES; withFamilyCounts; eligiblePropertyTables } from '../../modules/local/protein_properties'
+include { PROTEIN_PROPERTIES; eligiblePropertyTables } from '../../modules/local/protein_properties'
 include { TIME_CALIBRATE_SPECIES_TREE } from '../../modules/local/time_calibrate_species_tree'
-include { DATE_GENE_FAMILY_TREES; successfullyDatedTrees } from '../../modules/local/date_gene_family_trees'
+include { DATE_GENE_FAMILY_TREES; successfullyDatedTrees; datingInputs } from '../../modules/local/date_gene_family_trees'
 include { ZOOGLE_ANALYSIS             } from '../../modules/local/zoogle_analysis'
 
 workflow ZOOGLE {
@@ -13,6 +13,7 @@ workflow ZOOGLE {
     genetree_fas           // [ val(meta), path(fasta) ]
     all_clean_msas         // [ val(meta), path(msa) ]
     reconcile_trees   // [ val(meta), path(tree) ]
+    family_qc              // [meta, reconciliation-prep QC]
     species_tree        // path
     species_name_list      // value channel
     ref_species            // string value
@@ -32,8 +33,6 @@ workflow ZOOGLE {
     ch_physchem_input = ch_all_og_original_fas.join(all_clean_msas)
     PROTEIN_PROPERTIES(ch_physchem_input)
 
-    summaries = withFamilyCounts(PROTEIN_PROPERTIES.out.summary_stats)
-
     //
     if (params.dated_species_tree) {
         dated_species = species_tree
@@ -49,8 +48,7 @@ workflow ZOOGLE {
     // DATE_GENE_FAMILY_TREES: time-calibrate gene family trees using
     // reconciliation-filtered (speciation-only) calibrations
     //
-    ch_dating_input = reconcile_trees
-        .join(summaries.map { meta, table, sites, proteins, species -> tuple(meta, sites) })
+    ch_dating_input = datingInputs(reconcile_trees, family_qc, all_clean_msas)
         .combine(dated_species)
 
     DATE_GENE_FAMILY_TREES(ch_dating_input, params.age_bracket, age_bounds,
@@ -60,7 +58,7 @@ workflow ZOOGLE {
     // ZOOGLE_ANALYSIS: phylogenetic distance analysis with validation filter
     //
     ch_zoogle_input = successfullyDatedTrees(DATE_GENE_FAMILY_TREES.out.dated_gft, DATE_GENE_FAMILY_TREES.out.status)
-        .join(eligiblePropertyTables(summaries))
+        .join(eligiblePropertyTables(PROTEIN_PROPERTIES.out.summary_stats))
 
     // Combine relationship files per OG: [og, ortho_file, para_file]
     ch_relationships = orthologs

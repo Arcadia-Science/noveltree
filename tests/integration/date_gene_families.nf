@@ -3,7 +3,7 @@ include { DATE_GENE_FAMILY_TREES; successfullyDatedTrees } from '../../modules/l
 
 workflow {
     inputs = Channel.fromList(['one', 'none']).map { id ->
-        tuple([og: id], file("${params.inputs}/${id}.nwk"), 4,
+        tuple([og: id], file("${params.inputs}/${id}.nwk"), 4, [],
               file("${params.inputs}/species.nwk"))
     }
     scripts = ['date_gene_family_tree.R', 'dating_bounds.R'].collect {

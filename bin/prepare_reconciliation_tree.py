@@ -42,8 +42,9 @@ def leaf_labels(node):
     )
 
 
-def fasta_labels(path):
+def alignment_summary(path):
     labels = []
+    columns = 0
     with path.open() as handle:
         for line_number, line in enumerate(handle, start=1):
             if line.startswith(">"):
@@ -51,9 +52,16 @@ def fasta_labels(path):
                 if not label:
                     raise ValueError(f"Empty FASTA ID at {path}:{line_number}")
                 labels.append(label)
+            elif len(labels) == 1:
+                columns += len(line.rstrip("\r\n"))
     if not labels:
         raise ValueError(f"Empty alignment: {path}")
-    return Counter(labels)
+    return Counter(labels), columns
+
+
+def fasta_labels(path):
+    labels, _ = alignment_summary(path)
+    return labels
 
 
 def mapping_labels(path):
@@ -83,7 +91,9 @@ def prepare(args):
         raise ValueError(f"Invalid or unterminated Newick tree: {args.tree}")
     tree = parse_newick(newick)
     tree_leaves = leaf_labels(tree)
-    alignment_leaves = fasta_labels(args.alignment)
+    alignment_leaves, columns = alignment_summary(args.alignment)
+    if columns < 1:
+        raise ValueError(f"Empty first alignment record: {args.alignment}")
     mapping_leaves = mapping_labels(args.mapping)
     for name, leaves in (
         ("alignment", alignment_leaves),
@@ -144,6 +154,7 @@ def prepare(args):
         **branch_qc,
         "minimum_allowed": args.min_branch_length,
         "maximum_allowed": args.max_branch_length,
+        "alignment_columns": columns,
     }
     with args.qc.open("w", newline="") as handle:
         writer = csv.DictWriter(

@@ -258,6 +258,8 @@ def test_zoogle_counts_preserve_eligibility_and_dating(tmp_path):
         )
     (tmp_path / "gf").write_text("((A_x_p1:.12,A_x_p2:.17)D:.10,(B_p3:.10,B_p4:.12)D:.18)S;")
     (tmp_path / "species").write_text("(A_x:5,B:5);")
+    (tmp_path / "supported.nwk").write_text("((A_x_p1:.12,A_x_p2:.17)95/0.9:.10,B_p3:.10,B_p4:.12);")
+    (tmp_path / "map.link").write_text("".join(f"{p} {p.rsplit('_', 1)[0]}\n" for p in ids[:4]))
     results = tmp_path / "results"
     args = ["--inputs", str(tmp_path), "--max_memory", "8.GB"]
     invoke(tmp_path, "zoogle_counts.nf", results, args)
@@ -271,12 +273,16 @@ def test_zoogle_counts_preserve_eligibility_and_dating(tmp_path):
         species = {p.rsplit("_", 1)[0] for p in proteins}
         with (props / "family-counts" / f"{group}.tsv").open() as stream:
             counts, = csv.DictReader(stream, delimiter="\t")
-        assert counts == {"alignment_columns": "8", "proteins": str(len(kept)), "species": str(len(species))}
+        assert counts == {"proteins": str(len(kept)), "species": str(len(species))}
         if len(proteins) >= 4 and len(species) >= 2:
             eligible.add(group)
     assert set((results / "eligible").read_text().splitlines()) == eligible == {"four"}
-    work, = [p.parent for p in (tmp_path / "work").rglob(".command.sh") if "--numsites=8" in p.read_text()]
-    assert not list(work.glob("*.msa"))
+    work = [p.parent for p in (tmp_path / "work").rglob(".command.sh") if "--numsites=8" in p.read_text()]
+    assert len(work) == 2
+    assert all(not list(d.glob("*.msa")) for d in work)
+    qc = results / "gene_family_trees/reconciliation_ready/four_reconciliation_qc.tsv"
+    with qc.open() as stream:
+        assert next(csv.DictReader(stream, delimiter="\t"))["alignment_columns"] == "8"
     scripts = Path(__file__).resolve().parents[1] / "bin/zoogle"
     subprocess.run(["docker", "run", "--rm", "--platform", "linux/amd64",
                     "-v", f"{scripts}:/scripts:ro", "-v", f"{tmp_path}:/test", "-w", "/test",
@@ -287,3 +293,16 @@ def test_zoogle_counts_preserve_eligibility_and_dating(tmp_path):
     assert (dates / "four_calibrations.csv").read_bytes() == (tmp_path / "old.csv").read_bytes()
     (results / "eligible").unlink()
     assert "Submitted process" not in invoke(tmp_path, "zoogle_counts.nf", results, args)
+    assert (dates / "withoutProperties_dated.newick").is_file()
+
+    # Reuse old preparation outputs and force dating to run again.
+    header, row = qc.read_text().splitlines()
+    assert header.endswith("\talignment_columns")
+    qc.write_text("\n".join(line.rsplit("\t", 1)[0] for line in (header, row)) + "\n")
+    dates.rename(tmp_path / "first_dating_results")
+    (results / "eligible").unlink()
+    log = invoke(tmp_path, "zoogle_counts.nf", results, args)
+    submitted = [line for line in log.splitlines() if "Submitted process" in line]
+    assert len(submitted) == 2 and all("DATE_GENE_FAMILY_TREES" in line for line in submitted)
+    assert (dates / "four_dated.newick").read_bytes() == (tmp_path / "old.nwk").read_bytes()
+    assert (dates / "four_calibrations.csv").read_bytes() == (tmp_path / "old.csv").read_bytes()

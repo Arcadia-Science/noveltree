@@ -38,6 +38,7 @@ on:
       - 'bin/zoogle/dating_bounds.R'
       - 'modules/local/date_gene_family_trees.nf'
       - 'modules/local/protein_properties.nf'
+      - 'main.nf'
       - 'bin/prepare_zoogle_properties.py'
       - 'modules/local/build_reference_chronogram.nf'
       - 'bin/build_reference_chronogram.py'

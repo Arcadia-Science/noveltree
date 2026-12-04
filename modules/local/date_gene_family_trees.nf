@@ -20,7 +20,7 @@ process DATE_GENE_FAMILY_TREES {
     storeDir "${params.outdir}/gene_family_trees/time_calibrated"
 
     input:
-    tuple val(meta), path(reconciled_tree), val(alignment_columns), path(species_tree)
+    tuple val(meta), path(reconciled_tree), val(alignment_columns), path(legacy_alignment), path(species_tree)
     val age_bracket
     path age_bounds
     path dating_scripts
@@ -34,10 +34,10 @@ process DATE_GENE_FAMILY_TREES {
     task.ext.when == null || task.ext.when
 
     script:
-    def args = task.ext.args ?: ''
+    def sites = alignment_columns ? "--numsites=${alignment_columns}" : legacy_alignment
     """
     Rscript date_gene_family_tree.R \
-        ${reconciled_tree} ${species_tree} --numsites=${alignment_columns} \
+        ${reconciled_tree} ${species_tree} '${sites}' \
         ${meta.og} ${age_bracket} \
         ${meta.og}_dated.newick ${meta.og}_calibrations.csv ${age_bounds ?: ''}
 
@@ -61,4 +61,16 @@ def successfullyDatedTrees(trees, statuses) {
         fields[2] == 'dated'
     }
     return trees.join(dated).map { meta, tree, report -> tuple(meta, tree) }
+}
+
+// Only a legacy QC row needs the cleaned alignment staged for dating.
+def datingInputs(trees, qc, alignments) {
+    trees.join(qc).join(alignments).map { meta, tree, report, alignment ->
+        def (header, row) = report.readLines()
+        def index = header.split('\t').toList().indexOf('alignment_columns')
+        if (index < 0) return tuple(meta, tree, 0, alignment)
+        def columns = row.split('\t')[index].toInteger()
+        if (columns < 1) throw new IllegalStateException("Invalid alignment width for ${meta.og}: ${columns}")
+        tuple(meta, tree, columns, [])
+    }
 }

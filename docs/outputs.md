@@ -59,7 +59,7 @@ Each reconciled family has two gzip-compressed pair tables under `orthology/<fam
 - `original/`: Gene family trees with IQ-TREE branch lengths and supports. Files are named `{alignment_prefix}_{method}.newick` where method is `ft` (FastTree) or `iqt` (IQ-TREE), and the alignment prefix encodes the aligner and trimmer used (e.g., `OG0000001_witch_clipkit_iqt.newick`).
   IQ-TREE 3 writes paired internal branch labels as `SH-aLRT/aBayes` (percent and probability, respectively). The matching IQ-TREE report in `original/reports/` records the support definitions and fitted model. Reconciliation receives a binary copy with the paired labels removed. For a FastTree topology, `*_ft.newick` contains the IQ-TREE estimates and `reports/*_ft.iqtree` records the fit. The untouched FastTree output and its seeded binary refinement are in `original/fasttree_native/`. The scored tree retains any added branches with their measured support. A failed IQ-TREE task writes its attempt and exit status under `gene_family_trees/fallback_events/`; an intentional adaptive size cutoff does not create a failure record.
 
-- `reconciliation_ready/`: Validated copies used by SpeciesRax and GeneRax. Leaf sets are checked against the cleaned alignment and authoritative mapping, multifurcations are resolved deterministically, and only missing, non-finite, non-positive, or out-of-bound branch lengths are clamped. Per-family `*_reconciliation_qc.tsv` files record every adjustment. The corresponding trees in `original/` are never modified.
+- `reconciliation_ready/`: Validated copies used by SpeciesRax and GeneRax. Leaf sets are checked against the cleaned alignment and authoritative mapping, multifurcations are resolved deterministically, and only missing, non-finite, non-positive, or out-of-bound branch lengths are clamped. Per-family `*_reconciliation_qc.tsv` files record every adjustment and the number of columns in the final alignment, including gaps. Gene-family dating reads this width directly. The corresponding trees in `original/` are never modified.
 - `reconciled/`: Rooted gene trees with substitution lengths. Treerecs families appear here after RAxML-NG successfully fits their branch lengths.
 
 Treerecs writes a run-wide index at `reconciliations/treerecs/family_manifest.tsv`. For branch-length analyses, select rows with `status=ok` and read the path in `gene_tree` (Newick) or `fitted_nhx` (with event labels).
@@ -102,7 +102,7 @@ GeneRax runs retain their existing `reconciliations/generax_per_species/` layout
 
 **11.** `protein_properties/` *(zoogle mode only)*: Amino acid composition and physicochemical property summaries from PROTEIN_PROPERTIES module.
 
-- `family-counts/{OG}.tsv` records the cleaned alignment width and the protein and species counts in the property summary. Dating uses the width, including gaps. Zoogle uses the counts to select eligible families.
+- `family-counts/{OG}.tsv` records the protein and species counts in the property summary. Zoogle uses the counts to select eligible families.
 - `aa-summary-stats/across-family-summaries/`: Aggregated statistics across all gene families.
 - `aa-summary-stats/per-family-summaries/`: Per-family directories containing property summaries for each protein.
   - Contains CSV files with 20 amino acid frequencies and physicochemical properties (molecular weight, aromaticity, instability, flexibility, GRAVY, isoelectric point, charge at pH 3/5/7/9, helix/sheet fractions, extinction coefficients).

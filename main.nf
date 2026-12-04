@@ -191,6 +191,7 @@ workflow NOVELTREE {
     SUMMARIZE_ALIGNMENT_FALLBACKS(SPECIESTREE_GENE_FAMILIES.out.fallback_rows.mix(REMAINING_GENE_FAMILIES.out.fallback_rows))
 
     // 6. Species tree + gene-tree/species-tree reconciliation
+    family_qc = SPECIESTREE_GENE_FAMILIES.out.reconciliation_qc.mix(REMAINING_GENE_FAMILIES.out.reconciliation_qc)
     RECONCILE_TREES(
         species_name_list,
         SPECIESTREE_GENE_FAMILIES.out.phylogeny,
@@ -201,7 +202,7 @@ workflow NOVELTREE {
         REMAINING_GENE_FAMILIES.out.map_link,
         REMAINING_GENE_FAMILIES.out.cleaned_msas,
         SPECIESTREE_GENE_FAMILIES.out.treerecs_input.mix(REMAINING_GENE_FAMILIES.out.treerecs_input),
-        SPECIESTREE_GENE_FAMILIES.out.reconciliation_qc.mix(REMAINING_GENE_FAMILIES.out.reconciliation_qc),
+        family_qc,
         ch_reference_tree,
         INFER_ORTHOGROUPS.out.speciesrax_selection,
         INFER_ORTHOGROUPS.out.speciesrax_coverage
@@ -222,6 +223,7 @@ workflow NOVELTREE {
             INFER_ORTHOGROUPS.out.genetree_fas,
             RECONCILE_TREES.out.all_clean_msas,
             RECONCILE_TREES.out.reconcile_trees,
+            family_qc,
             RECONCILE_TREES.out.species_tree,
             species_name_list,
             ref_species,

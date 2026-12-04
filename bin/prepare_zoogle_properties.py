@@ -9,17 +9,10 @@ from pathlib import Path
 
 def prepare_properties(family, fasta, msa):
     survivors = set()
-    columns = 0
-    records = 0
     with msa.open() as stream:
         for line in stream:
             if line.startswith(">"):
                 survivors.add(line[1:].split()[0])
-                records += 1
-            elif records == 1:
-                columns += len(line.rstrip("\r\n"))
-    if columns == 0:
-        raise ValueError(f"Empty first alignment record in {msa}")
 
     filtered = Path(f"{family}_filtered.fa")
     with fasta.open() as source, filtered.open("w") as output:
@@ -45,8 +38,8 @@ def prepare_properties(family, fasta, msa):
     counts.mkdir(exist_ok=True)
     with (counts / f"{family}.tsv").open("w", newline="") as stream:
         writer = csv.writer(stream, delimiter="\t", lineterminator="\n")
-        writer.writerow(["alignment_columns", "proteins", "species"])
-        writer.writerow([columns, proteins, len(species)])
+        writer.writerow(["proteins", "species"])
+        writer.writerow([proteins, len(species)])
 
 
 if __name__ == "__main__":

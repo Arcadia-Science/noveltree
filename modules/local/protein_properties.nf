@@ -43,20 +43,14 @@ process PROTEIN_PROPERTIES {
     """
 }
 
-def withFamilyCounts(tables) {
-    tables.map { meta, table, counts ->
-        def (header, row) = counts.readLines()
-        def (sites, proteins, species) = row.split('\t').collect { it.toInteger() }
-        tuple(meta, table, sites, proteins, species)
-    }
-}
-
 def eligiblePropertyTables(summaries) {
-    summaries.filter { meta, table, sites, proteins, species ->
+    summaries.filter { meta, table, counts ->
+        // The earlier three-column format also ends in proteins and species.
+        def (proteins, species) = counts.readLines()[1].split('\t').toList().takeRight(2)*.toInteger()
         if (proteins < 4 || species < 2) {
             log.info "Skipping ${meta.og}: ${proteins} proteins in ${species} species"
             return false
         }
         true
-    }.map { meta, table, sites, proteins, species -> tuple(meta, table) }
+    }.map { meta, table, counts -> tuple(meta, table) }
 }
