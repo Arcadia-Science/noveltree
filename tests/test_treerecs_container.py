@@ -22,7 +22,9 @@ def test_treerecs_profiles_and_fitted_tree(tmp_path, model):
     legacy = results / "orthology/OG1/OG1_paralogs.tsv"
     legacy.parent.mkdir(parents=True)
     legacy.write_text("gene1\tgene2\tog\nstale\tentry\tOG1\n")
-    invoke(tmp_path, "treerecs.nf", results, ["--inputs", str(tmp_path), "--tree_model", model])
+    log = invoke(tmp_path, "treerecs.nf", results, ["--inputs", str(tmp_path), "--tree_model", model])
+    assert "Pair tables ready for OG1: OG1_orthologs.tsv.gz and OG1_paralogs.tsv.gz" in log
+    assert "PARSE_PHYLOHOGS" not in log
     family = results / "reconciliations/treerecs/OG1"
     succeeded = model == "LG"
     status = "ok" if succeeded else "fit_failed"
@@ -37,4 +39,13 @@ def test_treerecs_profiles_and_fitted_tree(tmp_path, model):
     assert (results / "gene_family_evolution/duplication_count_per_species_per_gene_family.tsv").is_file()
     pairs = gzip.decompress((results / "orthology/OG1/OG1_paralogs.tsv.gz").read_bytes()).decode()
     assert "A_x" in pairs and "A_y" in pairs and "stale" not in pairs
+    orthology = results / "orthology"
+    with gzip.open(orthology / "OG1/OG1_orthologs.tsv.gz", "rt") as handle:
+        orthologs = list(csv.DictReader(handle, delimiter="\t"))
+    paralogs = list(csv.DictReader(pairs.splitlines(), delimiter="\t"))
+    assert len(orthologs) + len(paralogs) == 6
+    assert {r["og"] for r in orthologs + paralogs} == {"OG1"}
+    assert (orthology / "OG1/OG1_hog_membership.tsv").stat().st_size > 0
+    assert (orthology / "spp_tree_node_lookup.tsv").is_file()
+    assert not (family.parent / "orthology").exists()
     assert not (results / "reconciliations/generax_per_species").exists()

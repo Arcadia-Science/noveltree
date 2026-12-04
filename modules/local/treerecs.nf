@@ -7,14 +7,17 @@ def treerecsThreads(int proteins, int ceiling) {
 process LABEL_SPECIES_TREE {
     label 'process_single'
     container 'quay.io/biocontainers/biopython:1.84@sha256:3d7918f3263e7ee3f379ce926c09b9e569d21109c342db59def27c4be6e06904'
-    publishDir "${params.outdir}/reconciliations/treerecs", mode: params.publish_dir_mode
+    publishDir "${params.outdir}/reconciliations/treerecs", pattern: "reconcile_species_tree.newick", mode: params.publish_dir_mode
+    publishDir "${params.outdir}/orthology", pattern: "spp_tree_node_lookup.tsv", mode: params.publish_dir_mode
     input:
     path tree
     output:
-    path "reconcile_species_tree.newick"
+    path "reconcile_species_tree.newick", emit: tree
+    path "spp_tree_node_lookup.tsv", emit: lookup
     script:
     """
     treerecs_products.py label '${tree}' reconcile_species_tree.newick
+    extract_relationships_from_nhx.py --node-lookup reconcile_species_tree.newick
     """
 }
 
@@ -38,9 +41,24 @@ process TREERECS {
 
 process RECONCILIATION_PRODUCTS {
     tag "${meta.og}"
-    label 'process_single'
-    container 'quay.io/biocontainers/biopython:1.84@sha256:3d7918f3263e7ee3f379ce926c09b9e569d21109c342db59def27c4be6e06904'
-    publishDir "${params.outdir}/reconciliations/treerecs", mode: params.publish_dir_mode
+    cpus {
+        def proteins = (meta.n_seq ?: 0) as long
+        Math.min(proteins >= 5000 ? 4 : 1, params.max_cpus as int)
+    }
+    time { 4.h * task.attempt }
+    memory {
+        def n = (meta?.n_seq ?: 100) as long
+        // Tree traversal is O(n); pair output is O(n²) but streamed to disk
+        def base_gb = Math.max(4L, (long)(n / 200L) + 4L)
+        def capped_gb = (int) Math.min(base_gb, 64L)
+        def requested = capped_gb.GB * task.attempt
+        def max_mem = params.max_memory as nextflow.util.MemoryUnit
+        requested.compareTo(max_mem) > 0 ? max_mem : requested
+    }
+
+    container 'arcadiascience/reconciliation_products@sha256:4aaa583a97c179179044572ba01be42606669eca27bc9cd2861853699cdff1c1'
+    publishDir "${params.outdir}", mode: params.publish_dir_mode,
+        saveAs: { name -> name.startsWith('orthology/') ? name : "reconciliations/treerecs/${name}" }
     input:
     tuple val(meta), path(xml), path(mapping), path(alignment), path(species)
     output:
@@ -52,9 +70,16 @@ process RECONCILIATION_PRODUCTS {
     tuple val(meta), path("${meta.og}/_intermediate/${meta.og}_eventCounts.txt"), optional: true, emit: totals
     path "${meta.og}/${meta.og}_manifest.tsv", optional: true, emit: missing_manifest
     path "${meta.og}/${meta.og}_reconciliation.tsv"
+    tuple val(meta), path("orthology/${meta.og}/${meta.og}_orthologs.tsv.gz"), optional: true, emit: orthologs
+    tuple val(meta), path("orthology/${meta.og}/${meta.og}_paralogs.tsv.gz"), optional: true, emit: paralogs
+    path "orthology/${meta.og}/${meta.og}_hog_membership.tsv", optional: true
     script:
     """
     treerecs_products.py convert '${xml}' '${species}' '${mapping}' '${alignment}' '${meta.og}' '${params.treerecs_support}'
+    if [[ -f '${meta.og}/${meta.og}_reconciliated.nhx' ]]; then
+        mkdir -p 'orthology/${meta.og}'
+        extract_relationships_from_nhx.py '${meta.og}/${meta.og}_reconciliated.nhx' '${species}' '${meta.og}' 'orthology/${meta.og}/${meta.og}' ${task.cpus}
+    fi
     """
 }
 

@@ -10,7 +10,7 @@ workflow TREERECS_RECONCILIATION {
 
     main:
     LABEL_SPECIES_TREE(rooted_tree)
-    species = LABEL_SPECIES_TREE.out
+    species = LABEL_SPECIES_TREE.out.tree
     retained = family_qc.map { meta, qc ->
         def (header, row) = qc.readLines()
         def record = [header.split('\t'), row.split('\t')].transpose().collectEntries()
@@ -26,6 +26,8 @@ workflow TREERECS_RECONCILIATION {
         .collectFile(name: 'family_manifest.tsv', storeDir: "${params.outdir}/reconciliations/treerecs", keepHeader: true)
 
     emit:
+    orthologs = RECONCILIATION_PRODUCTS.out.orthologs
+    paralogs = RECONCILIATION_PRODUCTS.out.paralogs
     counts = RECONCILIATION_PRODUCTS.out.totals
     species_counts = RECONCILIATION_PRODUCTS.out.species_counts
     coverage = RECONCILIATION_PRODUCTS.out.coverage

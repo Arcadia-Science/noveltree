@@ -69,3 +69,5 @@ From `docker/pigz/`, run `docker buildx bake --load` to build the four Linux AMD
 ### Zoogle scoring
 
 Build from the repository root with `docker build --platform linux/amd64 -f docker/zoogle/Dockerfile.scoring -t arcadiascience/zoogle:1.3.1 .`. The scoring image installs the seven native functions as an R package on top of the pinned 1.2.0 image.
+
+The Treerecs reconciliation-products image adds the pair writer’s static pigz binary to the existing Biopython image. Build it with `docker build --platform linux/amd64 -t arcadiascience/reconciliation_products:1.0.0 docker/reconciliation_products`.

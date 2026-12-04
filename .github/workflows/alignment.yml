@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - 'docker/nt_magus_emma/**'
+      - 'docker/reconciliation_products/**'
       - 'docker/pigz/**'
       - 'docker/zoogle/**'
       - 'bin/zoogle/*.cpp'

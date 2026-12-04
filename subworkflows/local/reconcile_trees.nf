@@ -2,6 +2,7 @@
 // Species tree inference + gene-tree/species-tree reconciliation
 //
 
+include { PARSE_PHYLOHOGS } from '../../modules/local/parse_phylohogs'
 include { SPECIES_TREE } from './species_tree'
 include { GENERAX_PER_SPECIES } from '../../modules/local/generax_per_species'
 if (params.generax_per_family) {
@@ -54,9 +55,14 @@ workflow RECONCILE_TREES {
         coverage = GENERAX_PER_SPECIES.out.species_coverage
         nhx = GENERAX_PER_SPECIES.out.generax_nhx
         species = GENERAX_PER_SPECIES.out.labeled_species_tree
+        PARSE_PHYLOHOGS(nhx, species.first())
+        orthologs = PARSE_PHYLOHOGS.out.orthologs
+        paralogs = PARSE_PHYLOHOGS.out.paralogs
         trees = GENERAX_PER_SPECIES.out.generax_per_spp_gfts
     } else {
         TREERECS_RECONCILIATION(ch_species_tree, scored_families, family_qc, ch_all_map_links, ch_all_og_clean_msas)
+        orthologs = TREERECS_RECONCILIATION.out.orthologs
+        paralogs = TREERECS_RECONCILIATION.out.paralogs
         counts = TREERECS_RECONCILIATION.out.counts
         species_counts = TREERECS_RECONCILIATION.out.species_counts
         coverage = TREERECS_RECONCILIATION.out.coverage
@@ -66,6 +72,8 @@ workflow RECONCILE_TREES {
     }
 
     emit:
+    orthologs = orthologs
+    paralogs = paralogs
     species_tree = ch_species_tree
     event_counts = counts
     species_event_counts = species_counts

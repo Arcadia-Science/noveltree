@@ -246,7 +246,17 @@ def extract_hog_membership(node, og, node_index, rows=None, ancestor_hogs=None):
 # ---------------------------------------------------------------------------
 # Main
 # ---------------------------------------------------------------------------
+def write_node_lookup(node_index):
+    with open("spp_tree_node_lookup.tsv", "w") as lut_fh:
+        lut_fh.write("hog_id\tspp_tree_node\n")
+        for name, short_id in sorted(node_index.items(), key=lambda x: x[1]):
+            lut_fh.write(f"{short_id}\t{name}\n")
+
+
 def main():
+    if sys.argv[1:2] == ["--node-lookup"] and len(sys.argv) == 3:
+        write_node_lookup(build_spp_tree_node_index(sys.argv[2]))
+        return
     if len(sys.argv) not in (5, 6):
         print(
             "Usage: extract_relationships_from_nhx.py <nhx_file> <species_tree> <og_name> <outprefix> [cpus]",
@@ -269,10 +279,7 @@ def main():
     node_index = build_spp_tree_node_index(spp_tree_file)
 
     # Write the lookup table (identical for every OG — will be deduplicated downstream)
-    with open("spp_tree_node_lookup.tsv", "w") as lut_fh:
-        lut_fh.write("hog_id\tspp_tree_node\n")
-        for name, short_id in sorted(node_index.items(), key=lambda x: x[1]):
-            lut_fh.write(f"{short_id}\t{name}\n")
+    write_node_lookup(node_index)
 
     # Parse the gene family NHX tree
     with open(nhx_file) as f:

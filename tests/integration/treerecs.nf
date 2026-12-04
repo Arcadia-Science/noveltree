@@ -11,6 +11,8 @@ workflow {
         Channel.of(tuple(meta, inputs.resolve('mapping'))),
         Channel.of(tuple(meta, inputs.resolve('alignment')))
     )
-    RECONCILIATION_SUMMARIES(TREERECS_RECONCILIATION.out.species_counts, TREERECS_RECONCILIATION.out.coverage,
-        TREERECS_RECONCILIATION.out.nhx, TREERECS_RECONCILIATION.out.labeled_species)
+    TREERECS_RECONCILIATION.out.orthologs.join(TREERECS_RECONCILIATION.out.paralogs, failOnMismatch: true).view { meta, orth, para ->
+        "Pair tables ready for ${meta.og}: ${orth.name} and ${para.name}"
+    }
+    RECONCILIATION_SUMMARIES(TREERECS_RECONCILIATION.out.species_counts, TREERECS_RECONCILIATION.out.coverage)
 }

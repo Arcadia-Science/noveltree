@@ -240,10 +240,10 @@ flowchart TD
     RECON --> SUMM
     subgraph SUMM["RECONCILIATION_SUMMARIES"]
         direction LR
-        PP["Phylo Profiles"] ~~~ HOG["Parse PhyloHOGs"]
+        PP["Phylogenetic profiles"]
     end
 
-    SUMM -.->|zoogle mode| ZOOG
+    GRAX -.->|"per-family ortholog and paralog tables"| ZOOG
     RECON -.->|zoogle mode| ZOOG
     ORTHO -.->|zoogle mode| ZOOG
     subgraph ZOOG["ZOOGLE"]

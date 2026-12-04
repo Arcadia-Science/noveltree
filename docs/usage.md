@@ -370,7 +370,7 @@ When applying NovelTree to the dataset used in [the associated pub](https://doi.
 12. **Species tree.** ASTRAL-Pro3 infers a topology from the selected multi-copy gene trees. CASTLES-Pro estimates branch lengths in substitutions per site. NovelTree roots the tree using the explicit outgroup first, otherwise the supplied or automatically built reference chronogram, otherwise SpeciesRax. The dated-tree input bypasses inference and rooting.
 13. `GENERAX_PER_FAMILY` _(full mode only)_: Reconcile gene family trees with the species tree, inferring rates of gene duplication and loss using [`GeneRax`](https://github.com/BenoitMorel/GeneRax) under the per-family model (rates are constant across all species/branches)
 14. **Family reconciliation.** Treerecs uses the rooted species tree and the selected branch support (aBayes 85 or SH-aLRT 80 on a 0–100 scale) to root and correct each family tree. It returns one history with duplication cost 2 and loss cost 1. RAxML-NG fits branch lengths on that topology using the cleaned alignment. The two edges incident to the reconciled root each receive half the fitted unrooted edge length. With `--reconciliation_method generax`, `GENERAX_PER_SPECIES` runs instead. Reconcile gene family trees with the species tree, inferring rates of gene duplication and loss using [`GeneRax`](https://github.com/BenoitMorel/GeneRax) under the per-species model (each species/branch has own rates). Uses SPR strategy in full mode, EVAL strategy in simplified/zoogle modes.
-15. `PARSE_PHYLOHOGS`: Parse ortholog/paralog relationships and HOG membership from the selected reconciliation output
+15. Parse ortholog/paralog relationships and HOG membership from the selected reconciliation output
 16. `PHYLO_PROFILES`: Generate phylogenetic profiles from each family's event and coverage files, summarizing gene duplication, loss, and speciation events across species and gene families
 17. `TIME_CALIBRATE_SPECIES_TREE` _(zoogle mode only)_: Validate that the inferred root still matches the shared reference chronogram, then time-calibrate it using treePL penalized likelihood
 18. `DATE_GENE_FAMILY_TREES` _(zoogle mode only)_: Time-calibrate gene family trees using speciation node ages from the dated species tree. Only speciation nodes from reconciliation are used as calibration points.
@@ -569,7 +569,9 @@ GeneRax consume these audited copies from `gene_family_trees/reconciliation_read
 
 - [GeneRax documentation](https://github.com/BenoitMorel/GeneRax/wiki/GeneRax)
 
-#### 12. [`PARSE_PHYLOHOGS`](../modules/local/parse_phylohogs.nf):
+#### 12. Orthology and paralogy tables
+
+Treerecs writes these tables while converting each family’s reconciliation. GeneRax runs the same writer in a separate `PARSE_PHYLOHOGS` task. Zoogle receives each family’s tables independently.
 
 - Extracts ortholog/paralog pairs and hierarchical orthogroup (HOG) membership from the selected reconciliation output
 - Inputs: `_reconciliated.nhx` file + labeled species tree
