@@ -3,8 +3,8 @@
 set -euo pipefail
 method=$1 family=$2 fasta=$(realpath "$3") mapping=$(realpath "$4") threads=$5
 trimmer=$6 min_length=$7 min_proteins=$8 min_species=$9 properties=${10}
+prefix=$(basename "$3")
 shift 10
-prefix=$(basename "$fasta")
 prefix=${prefix%.*}
 work=$PWD
 mkdir -p alignments/original/species_protein_maps
@@ -36,17 +36,19 @@ if [[ $trimmer != none ]]; then
     cleaned="$PWD/${stem}_${trimmer}.fa"
     case "$trimmer" in
         clipkit)
-            time /opt/trim/bin/clipkit "$original" -o unfiltered.fa
+            if [[ -d /opt/trim/bin ]]; then export PATH="/opt/trim/bin:$PATH"; fi
+            time clipkit "$original" -o unfiltered.fa
             width=$(awk '!/^>/{print length; exit}' unfiltered.fa)
             if (( width >= min_length )); then
-                /opt/trim/bin/seqmagick convert --min-ungapped-length "$min_length" unfiltered.fa "$cleaned"
+                seqmagick convert --min-ungapped-length "$min_length" unfiltered.fa "$cleaned"
             fi
             rm unfiltered.fa
             ;;
         cialign)
             args=()
             if (( min_length )); then args+=(--remove_short "--remove_min_length=$min_length"); fi
-            time /opt/cialign/bin/CIAlign --infile "$original" --outfile_stem="$stem" "${args[@]}" \
+            if [[ -d /opt/cialign/bin ]]; then export PATH="/opt/cialign/bin:$PATH"; fi
+            time CIAlign --infile "$original" --outfile_stem="$stem" "${args[@]}" \
                 --crop_divergent_min_prop_ident=0.25 --crop_divergent_min_prop_nongap=0.25 --crop_ends \
                 --remove_insertions --insertion_min_size=5 --insertion_max_size=200 \
                 --remove_divergent --remove_divergent_minperc=0.15
@@ -75,6 +77,6 @@ if [[ $properties == true ]]; then
     cd "$work"
     mkdir protein_properties
     cd protein_properties
-    export PATH="/opt/properties/bin:$PATH"
+    if [[ -d /opt/properties/bin ]]; then export PATH="/opt/properties/bin:$PATH"; fi
     time prepare_zoogle_properties.py "$family" "$fasta" "$cleaned"
 fi

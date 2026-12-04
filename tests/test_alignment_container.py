@@ -7,7 +7,7 @@ from container_helpers import CONTAINER_TESTS, INTEGRATION, invoke
 pytestmark = CONTAINER_TESTS
 
 
-@pytest.mark.parametrize('trimmer', ['clipkit', 'none'])
+@pytest.mark.parametrize('trimmer', ['clipkit', 'cialign', 'none'])
 def test_alignment_tracks(tmp_path, trimmer):
     fixtures = tmp_path / 'families'
     fixtures.mkdir()
