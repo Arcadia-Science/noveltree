@@ -1,4 +1,4 @@
-include { LABEL_SPECIES_TREE; TREERECS; RECONCILIATION_PRODUCTS; REFIT_RECONCILED_LENGTHS; FINALIZE_RECONCILIATION } from '../../modules/local/treerecs'
+include { LABEL_SPECIES_TREE; RECONCILE_FAMILY } from '../../modules/local/treerecs'
 
 workflow TREERECS_RECONCILIATION {
     take:
@@ -16,25 +16,24 @@ workflow TREERECS_RECONCILIATION {
         def record = [header.split('\t'), row.split('\t')].transpose().collectEntries()
         tuple(meta, record.leaves as int)
     }
-    TREERECS(scored_families.join(maps, failOnMismatch: true, failOnDuplicate: true).join(retained, failOnMismatch: true, failOnDuplicate: true).combine(species))
-    RECONCILIATION_PRODUCTS(TREERECS.out.reconciliation.join(maps, failOnMismatch: true, failOnDuplicate: true).join(alignments, failOnMismatch: true, failOnDuplicate: true).combine(species))
-    // Families without a history intentionally have no topology to fit.
-    REFIT_RECONCILED_LENGTHS(RECONCILIATION_PRODUCTS.out.observed.join(alignments))
-    FINALIZE_RECONCILIATION(REFIT_RECONCILED_LENGTHS.out.fit.join(RECONCILIATION_PRODUCTS.out.nhx, failOnMismatch: true, failOnDuplicate: true))
-
-    FINALIZE_RECONCILIATION.out.manifest.mix(RECONCILIATION_PRODUCTS.out.missing_manifest)
+    inputs = scored_families.join(maps, failOnMismatch: true, failOnDuplicate: true)
+        .join(retained, failOnMismatch: true, failOnDuplicate: true)
+        .join(alignments, failOnMismatch: true, failOnDuplicate: true)
+        .combine(species)
+    RECONCILE_FAMILY(inputs)
+    RECONCILE_FAMILY.out.manifest
         .collectFile(name: 'family_manifest.tsv', storeDir: "${params.outdir}/reconciliations/treerecs", keepHeader: true)
 
     emit:
-    duplication_count = RECONCILIATION_PRODUCTS.out.duplication_count
-    loss_count = RECONCILIATION_PRODUCTS.out.loss_count
-    speciation_count = RECONCILIATION_PRODUCTS.out.speciation_count
-    orthologs = RECONCILIATION_PRODUCTS.out.orthologs
-    paralogs = RECONCILIATION_PRODUCTS.out.paralogs
-    counts = RECONCILIATION_PRODUCTS.out.totals
-    species_counts = RECONCILIATION_PRODUCTS.out.species_counts
-    coverage = RECONCILIATION_PRODUCTS.out.coverage
-    nhx = RECONCILIATION_PRODUCTS.out.nhx
-    trees = FINALIZE_RECONCILIATION.out.trees
+    duplication_count = RECONCILE_FAMILY.out.duplication_count
+    loss_count = RECONCILE_FAMILY.out.loss_count
+    speciation_count = RECONCILE_FAMILY.out.speciation_count
+    orthologs = RECONCILE_FAMILY.out.orthologs
+    paralogs = RECONCILE_FAMILY.out.paralogs
+    counts = RECONCILE_FAMILY.out.totals
+    species_counts = RECONCILE_FAMILY.out.species_counts
+    coverage = RECONCILE_FAMILY.out.coverage
+    nhx = RECONCILE_FAMILY.out.nhx
+    trees = RECONCILE_FAMILY.out.trees
     labeled_species = species
 }
