@@ -240,7 +240,7 @@ flowchart TD
     RECON --> SUMM
     subgraph SUMM["RECONCILIATION_SUMMARIES"]
         direction LR
-        PP["Phylogenetic profiles"]
+        PP["Collect duplication, loss, and speciation profiles"]
     end
 
     GRAX -.->|"per-family ortholog and paralog tables"| ZOOG

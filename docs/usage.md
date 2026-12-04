@@ -371,7 +371,7 @@ When applying NovelTree to the dataset used in [the associated pub](https://doi.
 13. `GENERAX_PER_FAMILY` _(full mode only)_: Reconcile gene family trees with the species tree, inferring rates of gene duplication and loss using [`GeneRax`](https://github.com/BenoitMorel/GeneRax) under the per-family model (rates are constant across all species/branches)
 14. **Family reconciliation.** Treerecs uses the rooted species tree and the selected branch support (aBayes 85 or SH-aLRT 80 on a 0–100 scale) to root and correct each family tree. It returns one history with duplication cost 2 and loss cost 1. RAxML-NG fits branch lengths on that topology using the cleaned alignment. The two edges incident to the reconciled root each receive half the fitted unrooted edge length. With `--reconciliation_method generax`, `GENERAX_PER_SPECIES` runs instead. Reconcile gene family trees with the species tree, inferring rates of gene duplication and loss using [`GeneRax`](https://github.com/BenoitMorel/GeneRax) under the per-species model (each species/branch has own rates). Uses SPR strategy in full mode, EVAL strategy in simplified/zoogle modes.
 15. Parse ortholog/paralog relationships and HOG membership from the selected reconciliation output
-16. `PHYLO_PROFILES`: Generate phylogenetic profiles from each family's event and coverage files, summarizing gene duplication, loss, and speciation events across species and gene families
+16. Collect per-family duplication, loss, and speciation profiles into three run-wide tables.
 17. `TIME_CALIBRATE_SPECIES_TREE` _(zoogle mode only)_: Validate that the inferred root still matches the shared reference chronogram, then time-calibrate it using treePL penalized likelihood
 18. `DATE_GENE_FAMILY_TREES` _(zoogle mode only)_: Time-calibrate gene family trees using speciation node ages from the dated species tree. Only speciation nodes from reconciliation are used as calibration points.
 19. `PROTEIN_PROPERTIES` _(zoogle mode only)_: Calculate amino acid composition and physicochemical properties for all gene families
@@ -577,7 +577,9 @@ Treerecs writes these tables while converting each family’s reconciliation. Ge
 - Inputs: `_reconciliated.nhx` file + labeled species tree
 - Outputs: `{OG}_orthologs.tsv.gz`, `{OG}_paralogs.tsv.gz`, `{OG}_hog_membership.tsv`, `spp_tree_node_lookup.tsv`
 
-#### 13. [`PHYLO_PROFILES`](../modules/local/phylo_profiles.nf):
+#### 13. Phylogenetic profiles
+
+Treerecs emits the three profile rows when converting a family’s reconciliation. GeneRax generates the same rows with `PHYLO_PROFILES`. The workflow collects each event type into a table with one row per family and one column per terminal species.
 
 - Generates phylogenetic profiles from branch event counts and species coverage
 - Summarizes gene duplication, loss, and speciation events across species

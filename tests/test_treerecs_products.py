@@ -42,6 +42,7 @@ def test_compressed_loss_and_observed_tips(tmp_path, monkeypatch):
     with Path("OG1/_intermediate/OG1_speciesEventCounts.txt").open() as source:
         counts = {r["species_label"]: r for r in csv.DictReader(source)}
     assert counts["B"]["losses"] == "1" and counts["B"]["presence"] == "0"
+    assert Path("OG1_loss_count.tsv").read_text().splitlines() == ["gene_family\tA\tB\tC", "OG1\t0\t1\t0"]
     assert counts["Node_1"]["origination"] == "1"
     tree = Phylo.read("OG1/OG1_reconciliated.nhx", "newick")
     assert all(node.branch_length is None for node in tree.find_clades())
@@ -53,6 +54,7 @@ def test_compressed_loss_and_observed_tips(tmp_path, monkeypatch):
     Path("events").write_text(xml)
     convert(Path("events"), Path("species"), Path("map"), Path("aln"), "OG2", "abayes")
     assert "no_reconciliation" in Path("OG2/OG2_reconciliation.tsv").read_text()
+    assert not list(Path.cwd().glob("OG2_*_count.tsv"))
     assert not Path("OG2/_intermediate").exists()
     with Path("OG2/OG2_manifest.tsv").open() as handle:
         row, = csv.DictReader(handle, delimiter="\t")

@@ -58,7 +58,10 @@ process RECONCILIATION_PRODUCTS {
 
     container 'arcadiascience/reconciliation_products@sha256:4aaa583a97c179179044572ba01be42606669eca27bc9cd2861853699cdff1c1'
     publishDir "${params.outdir}", mode: params.publish_dir_mode,
-        saveAs: { name -> name.startsWith('orthology/') ? name : "reconciliations/treerecs/${name}" }
+        saveAs: { name ->
+            if (!name.contains('/')) return null  // Profile rows are collected into run-wide tables.
+            name.startsWith('orthology/') ? name : "reconciliations/treerecs/${name}"
+        }
     input:
     tuple val(meta), path(xml), path(mapping), path(alignment), path(species)
     output:
@@ -70,6 +73,9 @@ process RECONCILIATION_PRODUCTS {
     tuple val(meta), path("${meta.og}/_intermediate/${meta.og}_eventCounts.txt"), optional: true, emit: totals
     path "${meta.og}/${meta.og}_manifest.tsv", optional: true, emit: missing_manifest
     path "${meta.og}/${meta.og}_reconciliation.tsv"
+    path "${meta.og}_duplication_count.tsv", optional: true, emit: duplication_count
+    path "${meta.og}_loss_count.tsv", optional: true, emit: loss_count
+    path "${meta.og}_speciation_count.tsv", optional: true, emit: speciation_count
     tuple val(meta), path("orthology/${meta.og}/${meta.og}_orthologs.tsv.gz"), optional: true, emit: orthologs
     tuple val(meta), path("orthology/${meta.og}/${meta.og}_paralogs.tsv.gz"), optional: true, emit: paralogs
     path "orthology/${meta.og}/${meta.og}_hog_membership.tsv", optional: true

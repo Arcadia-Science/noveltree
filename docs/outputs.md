@@ -96,7 +96,7 @@ GeneRax runs retain their existing `reconciliations/generax_per_species/` layout
 - `per_species_rates/`: Results using the per-species rate model. One directory per gene family containing the same files as above, plus:
   - `{OG}_perSpeciesCoverage.txt`: Per-species coverage statistics.
 
-**10.** `gene_family_evolution/`: Phylogenetic profiles and event summaries from PHYLO_PROFILES module.
+**10.** `gene_family_evolution/`: Collected phylogenetic profiles and event summaries.
 
 - `duplication_count_per_species_per_gene_family.tsv`: Matrix of duplication events with species-tree nodes as rows and gene families as columns.
 - `loss_count_per_per_species_gene_family.tsv`: Matrix of gene loss events per species-tree node per gene family.

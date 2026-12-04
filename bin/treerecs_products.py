@@ -178,10 +178,17 @@ def convert(xml, species_path, mapping_path, alignment, family, support):
     (intermediate / f"{family}_eventCounts.txt").write_text(
         "".join(f"{k}:{totals[k]}\n" for k in ("S", "SL", "D", "T", "TL", "L", "Leaf"))
     )
+    # Profiles use the same dense event counts and terminal order as the coverage file.
+    terminals = sorted(species_leaves)
+    for kind, column in (("duplication", "duplications"), ("loss", "losses"), ("speciation", "speciations")):
+        with Path(f"{family}_{kind}_count.tsv").open("w", newline="") as handle:
+            table = csv.writer(handle, delimiter="\t", lineterminator="\n")
+            table.writerow(["gene_family", *terminals])
+            table.writerow([family, *(rows[s][column] for s in terminals)])
     present = set(mapped.values())
     (intermediate / f"{family}_perSpeciesCoverage.txt").write_text(
         "SPECIES: FAMILY_COVERAGE\n"
-        + "".join(f"{s}: {int(s in present)}\n" for s in sorted(species_leaves))
+        + "".join(f"{s}: {int(s in present)}\n" for s in terminals)
     )
     # Give external XML readers the same run-wide species labels as the event tables.
     for node in root.find("spTree").iter("name"):

@@ -2,6 +2,7 @@
 // Species tree inference + gene-tree/species-tree reconciliation
 //
 
+include { PHYLO_PROFILES } from '../../modules/local/phylo_profiles'
 include { PARSE_PHYLOHOGS } from '../../modules/local/parse_phylohogs'
 include { SPECIES_TREE } from './species_tree'
 include { GENERAX_PER_SPECIES } from '../../modules/local/generax_per_species'
@@ -55,6 +56,10 @@ workflow RECONCILE_TREES {
         coverage = GENERAX_PER_SPECIES.out.species_coverage
         nhx = GENERAX_PER_SPECIES.out.generax_nhx
         species = GENERAX_PER_SPECIES.out.labeled_species_tree
+        PHYLO_PROFILES(species_counts.join(coverage))
+        duplication_rows = PHYLO_PROFILES.out.duplication_count
+        loss_rows = PHYLO_PROFILES.out.loss_count
+        speciation_rows = PHYLO_PROFILES.out.speciation_count
         PARSE_PHYLOHOGS(nhx, species.first())
         orthologs = PARSE_PHYLOHOGS.out.orthologs
         paralogs = PARSE_PHYLOHOGS.out.paralogs
@@ -63,6 +68,9 @@ workflow RECONCILE_TREES {
         TREERECS_RECONCILIATION(ch_species_tree, scored_families, family_qc, ch_all_map_links, ch_all_og_clean_msas)
         orthologs = TREERECS_RECONCILIATION.out.orthologs
         paralogs = TREERECS_RECONCILIATION.out.paralogs
+        duplication_rows = TREERECS_RECONCILIATION.out.duplication_count
+        loss_rows = TREERECS_RECONCILIATION.out.loss_count
+        speciation_rows = TREERECS_RECONCILIATION.out.speciation_count
         counts = TREERECS_RECONCILIATION.out.counts
         species_counts = TREERECS_RECONCILIATION.out.species_counts
         coverage = TREERECS_RECONCILIATION.out.coverage
@@ -72,6 +80,9 @@ workflow RECONCILE_TREES {
     }
 
     emit:
+    duplication_count = duplication_rows
+    loss_count = loss_rows
+    speciation_count = speciation_rows
     orthologs = orthologs
     paralogs = paralogs
     species_tree = ch_species_tree

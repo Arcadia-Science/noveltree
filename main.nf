@@ -210,8 +210,9 @@ workflow NOVELTREE {
 
     // 7. Collect phylogenetic profiles
     RECONCILIATION_SUMMARIES(
-        RECONCILE_TREES.out.species_event_counts,
-        RECONCILE_TREES.out.species_coverage
+        RECONCILE_TREES.out.duplication_count,
+        RECONCILE_TREES.out.loss_count,
+        RECONCILE_TREES.out.speciation_count
     )
 
     // 8. Zoogle: physicochemical properties + phylogenetic distance analysis (conditional)

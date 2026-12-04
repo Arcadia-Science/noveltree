@@ -25,6 +25,7 @@ def test_treerecs_profiles_and_fitted_tree(tmp_path, model):
     log = invoke(tmp_path, "treerecs.nf", results, ["--inputs", str(tmp_path), "--tree_model", model])
     assert "Pair tables ready for OG1: OG1_orthologs.tsv.gz and OG1_paralogs.tsv.gz" in log
     assert "PARSE_PHYLOHOGS" not in log
+    assert "PHYLO_PROFILES" not in log
     family = results / "reconciliations/treerecs/OG1"
     succeeded = model == "LG"
     status = "ok" if succeeded else "fit_failed"

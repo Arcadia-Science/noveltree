@@ -14,5 +14,7 @@ workflow {
     TREERECS_RECONCILIATION.out.orthologs.join(TREERECS_RECONCILIATION.out.paralogs, failOnMismatch: true).view { meta, orth, para ->
         "Pair tables ready for ${meta.og}: ${orth.name} and ${para.name}"
     }
-    RECONCILIATION_SUMMARIES(TREERECS_RECONCILIATION.out.species_counts, TREERECS_RECONCILIATION.out.coverage)
+    RECONCILIATION_SUMMARIES(TREERECS_RECONCILIATION.out.duplication_count,
+        TREERECS_RECONCILIATION.out.loss_count,
+        TREERECS_RECONCILIATION.out.speciation_count)
 }

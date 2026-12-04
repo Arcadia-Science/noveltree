@@ -26,6 +26,9 @@ workflow TREERECS_RECONCILIATION {
         .collectFile(name: 'family_manifest.tsv', storeDir: "${params.outdir}/reconciliations/treerecs", keepHeader: true)
 
     emit:
+    duplication_count = RECONCILIATION_PRODUCTS.out.duplication_count
+    loss_count = RECONCILIATION_PRODUCTS.out.loss_count
+    speciation_count = RECONCILIATION_PRODUCTS.out.speciation_count
     orthologs = RECONCILIATION_PRODUCTS.out.orthologs
     paralogs = RECONCILIATION_PRODUCTS.out.paralogs
     counts = RECONCILIATION_PRODUCTS.out.totals

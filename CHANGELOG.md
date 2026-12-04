@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A dedicated reconciliation-ready tree layer that preserves original inferred trees while resolving multifurcations and bounding invalid branch lengths for SpeciesRax/GeneRax.
 
 ### Changed
+- Treerecs emits per-family profile rows during reconciliation output conversion, eliminating a separate job for each family with a history.
 - Treerecs writes each family’s ortholog, paralog, and HOG tables during reconciliation output conversion, saving a separate Batch job per family with a history.
 - OrthoFinder uploads retained family FASTAs and species maps to S3 by directory. Each alignment task still stages its own FASTA and map. The family files are stored once under `orthofinder/mcl/`. Preparation stores the numbered search inputs together, and clustering stages the completed hits, FASTAs and ID tables.
 - Zoogle scoring uses two CPUs by default and loads precompiled C++ functions. Memory requests scale with family size, and a memory-related retry doubles the request up to `--max_memory`.
