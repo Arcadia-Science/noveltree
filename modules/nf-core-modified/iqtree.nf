@@ -16,7 +16,6 @@ process IQTREE {
 
     container 'docker.io/arcadiascience/family_tree@sha256:1ef600cb990384906144ea369aafcbff524dc8c1432b17650e4addb7502bc0a0'
 
-
     publishDir "${params.outdir}/gene_family_trees", mode: params.publish_dir_mode
 
     input:
@@ -24,7 +23,7 @@ process IQTREE {
     val model
 
     output:
-    tuple val(meta), path("original/${alignment.baseName}_${topology ? "ft" : "iqt"}.newick") , emit: phylogeny
+    tuple val(meta), path("original/${alignment.baseName}_${topology ? "ft" : "iqt"}.newick"), emit: phylogeny
     path("original/reports/${alignment.baseName}_${topology ? "ft" : "iqt"}.iqtree"), emit: reports
 
     tuple val(meta), path("reconciliation_ready/${meta.og}_reconciliation_ready.newick"), emit: tree

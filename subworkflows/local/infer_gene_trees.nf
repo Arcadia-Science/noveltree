@@ -172,12 +172,12 @@ workflow INFER_GENE_TREES {
 
         FASTTREE_TIER2(tree_tiered.fasttree, params.tree_model)
 
-        // Only successful IQ-TREE tasks publish their tree and support report.
+        // On -resume let Nextflow return the original work paths so dependent tasks keep their cache keys.
         // Previously selected FastTree results can also be reused without a rerun.
         def store = "${params.outdir}/gene_family_trees/original"
         tree_tiered.iqtree.branch { meta, aln ->
             has_ft: params.iqtree_fasttree_fallback && file("${store}/fasttree_native/${aln.baseName}_ft.newick").exists()
-            cached: storedTree(params.outdir, meta, aln, "iqt", params.treerecs_support) != null
+            cached: !workflow.resume && storedTree(params.outdir, meta, aln, "iqt", params.treerecs_support) != null
             needs_iqtree: true
         }.set { routed }
         TREES(routed.needs_iqtree.join(map_link).map { meta, aln, mapping -> tuple(meta, aln, mapping, []) }, params.tree_model)
@@ -203,7 +203,7 @@ workflow INFER_GENE_TREES {
     }
 
     ft_trees.join(cleaned_msas).branch { meta, tree, aln ->
-        cached: storedTree(params.outdir, meta, aln, "ft", params.treerecs_support) != null
+        cached: !workflow.resume && storedTree(params.outdir, meta, aln, "ft", params.treerecs_support) != null
         fit: true
     }.set { fixed }
     SUPPORT_FASTTREE(fixed.fit.join(map_link)

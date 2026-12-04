@@ -95,3 +95,22 @@ def test_supported_gene_trees_and_fallback(tmp_path, search):
         script, = [s for s in scripts if 'iqtree3 ' in s and f"-s '{family}_famsa.fa'" in s]
         assert ('--fast' in script) == (search != 'adaptive' or family == 'Size201')
     assert 'Submitted process' not in invoke(tmp_path, 'alignments.nf', out, args)
+
+
+def test_invalid_mapping_cannot_select_fasttree(tmp_path):
+    fixtures = tmp_path / "families"
+    fixtures.mkdir()
+    out = tmp_path / "out"
+    stored = out / "alignments/original"
+    maps = stored / "species_protein_maps"
+    maps.mkdir(parents=True)
+    fasta = (INTEGRATION / "fixtures/OGwitch.fa").read_bytes()
+    for path in [fixtures / "invalid.fa", stored / "invalid_famsa.fa"]:
+        path.write_bytes(fasta)
+    for path in [fixtures / "invalid.map.link", maps / "invalid_map.link"]:
+        path.write_text("A_p\tA\n")
+    args = ["-c", str(INTEGRATION / "gene_trees.config"), "--fixtures", str(fixtures)]
+    with pytest.raises(AssertionError, match="exit status \\(65\\)"):
+        invoke(tmp_path, "alignments.nf", out, args)
+    assert not (out / "gene_family_trees/fallback_events/invalid.tsv").exists()
+    assert not list((out / "gene_family_trees/original").glob("*.newick"))
