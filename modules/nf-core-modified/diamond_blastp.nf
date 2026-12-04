@@ -7,13 +7,13 @@ def speciesPairName(query, database, speciesNames) {
 process DIAMOND_BLASTP {
     // Modified from nf-core to flexibly handle application to both complete and mcl-test datasets
 
-    tag { speciesPairName(fasta, db, spp_id_map) }
+    tag { speciesPairName(fasta, db, species_context.names) }
     label 'process_diamond'
 
     storeDir {
         def root = dataset == 'mcl_test' ? "${params.outdir}/mcl_test" : params.outdir
-        if (!keep_pairs) return "${root}/diamond_pending/${dataset}_${fasta.simpleName - 'Species'}"
-        "${root}/blast/${speciesPairName(fasta, db, spp_id_map)}"
+        if (!keep_pairs) return "${root}/diamond_pending/${species_context.signature}/${dataset}_${fasta.simpleName - 'Species'}"
+        "${root}/blast/${speciesPairName(fasta, db, species_context.names)}"
     }
 
     conda (params.enable_conda ? "bioconda::diamond=2.0.15" : null)
@@ -25,7 +25,7 @@ process DIAMOND_BLASTP {
     file(fasta)
     each file(db)
     val dataset
-    val spp_id_map
+    val species_context
     val keep_pairs
 
     output:

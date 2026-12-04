@@ -1,6 +1,7 @@
 import csv
 import gzip
 import random
+import shutil
 import tarfile
 
 import pytest
@@ -136,15 +137,15 @@ process {
             for i in {1..90}; do
                 if [[ -s /fixture/results/blast_bundles/BlastBundle_complete_0.ready &&
                       -s /fixture/results/blast_bundles/BlastBundle_complete_2.ready &&
-                      -s /fixture/results/diamond_pending/complete_1/Blast1_0.txt.gz &&
-                      -s /fixture/results/diamond_pending/complete_1/Blast1_1.txt.gz ]]; then
+                      -s /fixture/results/diamond_pending/MAP_DIGEST/complete_1/Blast1_0.txt.gz &&
+                      -s /fixture/results/diamond_pending/MAP_DIGEST/complete_1/Blast1_1.txt.gz ]]; then
                     echo "Injected interruption after other queries were bundled" >&2
                     exit 88
                 fi
                 sleep 1
             done
             exit 89
-            '''
+            '''.replace('MAP_DIGEST', species_context.signature)
         }
     }
 }
@@ -153,9 +154,15 @@ process {
         invoke(tmp_path, "orthogroups.nf", results, [*options, "-c", str(gate)])
 
     bundles = results / "blast_bundles"
-    pending = results / "diamond_pending"
+    signature = (bundles / "BlastBundle_complete_0.ready").read_text().split()[0]
+    pending = results / "diamond_pending" / signature
     first = bundles / "BlastBundle_complete_0.tar"
     stamp = first.stat().st_mtime_ns
+    # Save only interrupted searches to exercise a partial rebuild after renumbering.
+    rebuilt = tmp_path / "rebuilt"
+    shutil.copytree(pending / "complete_1", rebuilt / "diamond_pending" / signature / "complete_1")
+    # Old development runs also left unsigned numeric filenames.
+    shutil.copytree(pending / "complete_1", rebuilt / "diamond_pending" / "complete_1")
     # Recreate the state left by an interruption partway through cleanup.
     leftover = pending / "complete_0/Blast0_1.txt.gz"
     leftover.parent.mkdir(exist_ok=True)
@@ -181,3 +188,34 @@ process {
     submitted = [line for line in log.splitlines() if "Submitted process" in line]
     assert len(submitted) == 1 and "BUNDLE_BLAST_RESULTS (complete_0)" in submitted[0]
     assert receipt.exists() and not list(pending.rglob("*.txt.gz"))
+
+    # Reverse the protein order so genuine Alpha-vs-Aardvark hits differ
+    # from stale Beta-vs-Alpha hits despite their identical numeric filename.
+    sequences = (tmp_path / "Alpha.fa").read_text().splitlines()[1::2]
+    (tmp_path / "Aardvark.fa").write_text("".join(
+        f">Aardvark_{i}\n{seq}\n" for i, seq in enumerate(reversed(sequences))
+    ))
+    (tmp_path / "Aardvark.protein_map.tsv").write_text(
+        "species\tcanonical_protein_id\n" + "".join(f"Aardvark\tAardvark_{i}\n" for i in range(4))
+    )
+    with (tmp_path / "samples.csv").open("a") as handle:
+        handle.write("Aardvark\n")
+
+    log = invoke(tmp_path, "orthogroups.nf", rebuilt, options)
+    searches = [line for line in log.splitlines() if "Submitted process" in line and ":DIAMOND_BLASTP " in line]
+    assert len(searches) == 16
+    clean = tmp_path / "clean"
+    invoke(tmp_path, "orthogroups.nf", clean, options)
+    for i in range(4):
+        bundle = f"blast_bundles/BlastBundle_complete_{i}.tar"
+        with tarfile.open(rebuilt / bundle) as actual, tarfile.open(clean / bundle) as expected:
+            for j in range(4):
+                member = f"Blast{i}_{j}.txt.gz"
+                hits = gzip.decompress(actual.extractfile(member).read())
+                assert hits == gzip.decompress(expected.extractfile(member).read())
+                if (i, j) == (1, 0):
+                    pairs = {tuple(row.split()[:2]) for row in hits.decode().splitlines()}
+                    assert pairs == {(f"1_{k}", f"0_{3-k}") for k in range(4)}
+    rebuilt_table, = (rebuilt / "orthofinder/mcl").rglob("Orthogroups.tsv")
+    clean_table, = (clean / "orthofinder/mcl").rglob("Orthogroups.tsv")
+    assert rebuilt_table.read_bytes() == clean_table.read_bytes()

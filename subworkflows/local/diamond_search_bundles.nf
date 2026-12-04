@@ -5,7 +5,7 @@ include { BUNDLE_BLAST_RESULTS } from '../../modules/local/bundle_blast_results'
 // Check its dataset and published byte length without staging the archive.
 def checkedBundle(archive, receipt, signature, id) {
     if (receipt.text.trim() != "${signature} ${id} ${java.nio.file.Files.size(archive)}") {
-        throw new IllegalStateException("Invalid DIAMOND bundle checkpoint: ${archive}. Restore it or move the archive and its .ready file aside to rebuild this query.")
+        throw new IllegalStateException("Invalid DIAMOND bundle checkpoint: ${archive}. If inputs or species numbering changed, use a fresh --outdir. For unchanged inputs, restore the archive and receipt or move both aside to rebuild this query.")
     }
     archive
 }
@@ -74,7 +74,7 @@ workflow DIAMOND_SEARCH_BUNDLES {
     }
 
     DIAMOND_BLASTP(queries.pending.map { fasta, id, archive -> fasta }, databases.flatten(),
-        dataset, context.map { it.names }.first(), keep)
+        dataset, context, keep)
 
     grouped = DIAMOND_BLASTP.out.txt.combine(context).map { result, ctx ->
         def prefix = dataset == 'mcl_test' ? 'TestBlast' : 'Blast'
@@ -94,7 +94,7 @@ workflow DIAMOND_SEARCH_BUNDLES {
         // Independent of the channel feeding clustering. Only this workflow's
         // private, per-query search directory is eligible for removal.
         finished.combine(context).subscribe { id, archive, ctx ->
-            def pending = root.resolve("diamond_pending/${id}")
+            def pending = root.resolve("diamond_pending/${ctx.signature}/${id}")
             if (!pending.exists()) return
             def query = id.tokenize('_').last()
             def prefix = dataset == 'mcl_test' ? 'TestBlast' : 'Blast'
