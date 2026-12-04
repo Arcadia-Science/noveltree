@@ -102,6 +102,7 @@ GeneRax runs retain their existing `reconciliations/generax_per_species/` layout
 
 **11.** `protein_properties/` *(zoogle mode only)*: Amino acid composition and physicochemical property summaries from PROTEIN_PROPERTIES module.
 
+- `family-counts/{OG}.tsv` records the cleaned alignment width and the protein and species counts in the property summary. Dating uses the width, including gaps. Zoogle uses the counts to select eligible families.
 - `aa-summary-stats/across-family-summaries/`: Aggregated statistics across all gene families.
 - `aa-summary-stats/per-family-summaries/`: Per-family directories containing property summaries for each protein.
   - Contains CSV files with 20 amino acid frequencies and physicochemical properties (molecular weight, aromaticity, instability, flexibility, GRAVY, isoelectric point, charge at pH 3/5/7/9, helix/sheet fractions, extinction coefficients).

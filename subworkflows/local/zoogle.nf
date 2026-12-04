@@ -2,7 +2,7 @@
 // Zoogle: physicochemical properties, time calibration, dating, and phylo-distance analysis
 //
 
-include { PROTEIN_PROPERTIES          } from '../../modules/local/protein_properties'
+include { PROTEIN_PROPERTIES; withFamilyCounts; eligiblePropertyTables } from '../../modules/local/protein_properties'
 include { TIME_CALIBRATE_SPECIES_TREE } from '../../modules/local/time_calibrate_species_tree'
 include { DATE_GENE_FAMILY_TREES; successfullyDatedTrees } from '../../modules/local/date_gene_family_trees'
 include { ZOOGLE_ANALYSIS             } from '../../modules/local/zoogle_analysis'
@@ -27,10 +27,12 @@ workflow ZOOGLE {
     // Orthogroup routing also carries the authoritative mapping used by the
     // alignment/reconciliation path. Zoogle only needs the original FASTA.
     ch_all_og_original_fas = spptree_fas
-        .concat(genetree_fas)
+        .mix(genetree_fas)
         .map { meta, fasta, family_map -> tuple(meta, fasta) }
     ch_physchem_input = ch_all_og_original_fas.join(all_clean_msas)
     PROTEIN_PROPERTIES(ch_physchem_input)
+
+    summaries = withFamilyCounts(PROTEIN_PROPERTIES.out.summary_stats)
 
     //
     if (params.dated_species_tree) {
@@ -48,7 +50,7 @@ workflow ZOOGLE {
     // reconciliation-filtered (speciation-only) calibrations
     //
     ch_dating_input = reconcile_trees
-        .join(all_clean_msas)
+        .join(summaries.map { meta, table, sites, proteins, species -> tuple(meta, sites) })
         .combine(dated_species)
 
     DATE_GENE_FAMILY_TREES(ch_dating_input, params.age_bracket, age_bounds,
@@ -58,32 +60,7 @@ workflow ZOOGLE {
     // ZOOGLE_ANALYSIS: phylogenetic distance analysis with validation filter
     //
     ch_zoogle_input = successfullyDatedTrees(DATE_GENE_FAMILY_TREES.out.dated_gft, DATE_GENE_FAMILY_TREES.out.status)
-        .join(PROTEIN_PROPERTIES.out.summary_stats)
-        .filter { meta, tree, props_file ->
-            // Validate gene family has sufficient proteins for phylo-dist analysis
-            // Read CSV and extract protein IDs (first column, skip header)
-            def lines = props_file.readLines()
-            def proteinIds = lines.drop(1).collect { it.split(',')[0] }
-
-            if (proteinIds.size() < 4) {
-                log.info "Skipping ${meta.og}: fewer than 4 proteins"
-                return false
-            }
-
-            // Count proteins per species (all species, not just non-reference)
-            // Protein labels have format: Species_name_ProteinID
-            // Species names are extracted by removing the last underscore-delimited segment
-            def speciesCounts = proteinIds
-                .collect { it.replaceFirst(/_[^_]+$/, '') }
-                .countBy { it }
-
-            if (speciesCounts.size() < 2) {
-                log.info "Skipping ${meta.og}: fewer than 2 species"
-                return false
-            }
-
-            return true
-        }
+        .join(eligiblePropertyTables(summaries))
 
     // Combine relationship files per OG: [og, ortho_file, para_file]
     ch_relationships = orthologs

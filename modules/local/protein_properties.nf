@@ -21,7 +21,7 @@ process PROTEIN_PROPERTIES {
     tuple val(meta), path(original_fasta), path(cleaned_msa)
 
     output:
-    tuple val(meta), path("aa-summary-stats/per-family-summaries/aa-physical-properties/${meta.og}_summary_statistics.csv"), emit: summary_stats
+    tuple val(meta), path("aa-summary-stats/per-family-summaries/aa-physical-properties/${meta.og}_summary_statistics.csv"), path("family-counts/${meta.og}.tsv"), emit: summary_stats
     tuple val(meta), path("aa-summary-stats/per-family-summaries/aa-physical-property-sds/${meta.og}_summary_statistics_sd.csv"), emit: summary_stats_sd
     tuple val(meta), path("aa-summary-stats/per-family-summaries/aa-physical-property-autocorr/${meta.og}_summary_statistics_autocorr.csv"), emit: summary_stats_autocorr
     path "aa-summary-stats/per-family-summaries/aa-counts/${meta.og}_aa_composition_counts.csv"           , emit: aa_counts
@@ -32,15 +32,7 @@ process PROTEIN_PROPERTIES {
 
     script:
     """
-    # Extract survivor protein IDs from the cleaned MSA headers
-    grep ">" ${cleaned_msa} | sed 's/>//' | cut -d' ' -f1 > survivors.txt
-
-    # Filter original FASTA to only proteins that survived alignment trimming
-    awk 'BEGIN{while((getline line < "survivors.txt") > 0) ids[line]=1}
-         /^>/{p=ids[substr(\$1,2)]} p' ${original_fasta} > ${meta.og}_filtered.fa
-
-    # Run property calculation on filtered full-length sequences
-    genefam_aa_summaries.py ${meta.og}_filtered.fa
+    prepare_zoogle_properties.py '${meta.og}' '${original_fasta}' '${cleaned_msa}'
 
     cat <<-END_VERSIONS > versions.yml
     "${task.process}":
@@ -49,4 +41,22 @@ process PROTEIN_PROPERTIES {
         pandas: \$(python -c "import pandas; print(pandas.__version__)")
     END_VERSIONS
     """
+}
+
+def withFamilyCounts(tables) {
+    tables.map { meta, table, counts ->
+        def (header, row) = counts.readLines()
+        def (sites, proteins, species) = row.split('\t').collect { it.toInteger() }
+        tuple(meta, table, sites, proteins, species)
+    }
+}
+
+def eligiblePropertyTables(summaries) {
+    summaries.filter { meta, table, sites, proteins, species ->
+        if (proteins < 4 || species < 2) {
+            log.info "Skipping ${meta.og}: ${proteins} proteins in ${species} species"
+            return false
+        }
+        true
+    }.map { meta, table, sites, proteins, species -> tuple(meta, table) }
 }

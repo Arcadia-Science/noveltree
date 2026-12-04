@@ -7,7 +7,7 @@
 #
 # Usage:
 #   Rscript date_gene_family_tree.R <reconciled_tree> <species_tree> \
-#     <alignment> <og_name> <age_bracket> \
+#     <alignment|--numsites=N> <og_name> <age_bracket> \
 #     <out_dated_tree> <out_calibrations_csv> [species_calibrations.tsv]
 
 suppressPackageStartupMessages({
@@ -21,13 +21,13 @@ source(file.path(dirname(script_file), "dating_bounds.R"))
 args <- commandArgs(trailingOnly = TRUE)
 if (!(length(args) %in% c(7, 8))) {
   stop("Usage: Rscript date_gene_family_tree.R <reconciled_tree> ",
-       "<species_tree> <alignment> <og_name> <age_bracket> ",
+       "<species_tree> <alignment|--numsites=N> <og_name> <age_bracket> ",
        "<out_dated_tree> <out_calibrations_csv> [species_calibrations.tsv]")
 }
 
 tree_path       <- args[1]
 spp_tree_path   <- args[2]
-alignment_path  <- args[3]
+alignment_arg  <- args[3]
 og_name         <- args[4]
 age_bracket     <- as.numeric(args[5])
 if (!is.finite(age_bracket) || age_bracket < 0 || age_bracket >= 1)
@@ -40,7 +40,7 @@ cat("=== date_gene_family_tree.R ===\n")
 cat("OG:", og_name, "\n")
 cat("Reconciled tree:", tree_path, "\n")
 cat("Species tree:", spp_tree_path, "\n")
-cat("Alignment:", alignment_path, "\n")
+cat("Alignment input:", alignment_arg, "\n")
 cat("Age bracket:", age_bracket, "\n")
 
 # ============================================================================
@@ -265,7 +265,14 @@ count_alignment_columns <- function(fasta_path) {
   nchar(paste(seq_lines, collapse = ""))
 }
 
-numsites <- count_alignment_columns(alignment_path)
+if (startsWith(alignment_arg, "--numsites=")) {
+  value <- sub("^--numsites=", "", alignment_arg)
+  numsites <- suppressWarnings(as.integer(value))
+  if (!grepl("^[0-9]+$", value) || is.na(numsites) || numsites < 1L)
+    stop("Expected a positive alignment column count: ", alignment_arg)
+} else {
+  numsites <- count_alignment_columns(alignment_arg)
+}
 cat("  Alignment columns (numsites):", numsites, "\n")
 
 # ============================================================================

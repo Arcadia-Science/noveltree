@@ -241,3 +241,49 @@ def test_failed_gene_fit_never_emits_a_dated_tree(tmp_path, return_tree):
     status = (tmp_path / "OG_dating_status.tsv").read_text()
     assert "skipped" in status
     assert ("outside" if return_tree else "treePL failed") in status
+
+
+@CONTAINER_TESTS
+def test_zoogle_counts_preserve_eligibility_and_dating(tmp_path):
+    import csv
+    import subprocess
+
+    ids = ["A_x_p1", "A_x_p2", "B_p3", "B_p4", "A_x_p5", "A_x_p6"]
+    seq = "ACDEFGHIKLMNPQRSTVWY"
+    (tmp_path / "original.fa").write_text("".join(f">{p} detail\n{seq}\n" for p in ids))
+    groups = {"four": ids[:4], "three": ids[:3], "single": [ids[i] for i in (0, 1, 4, 5)]}
+    for group, kept in groups.items():
+        (tmp_path / f"{group}.msa").write_bytes(
+            "".join(f">{p} detail\r\nACD-\r\nEFGH\r\n" for p in kept).encode()
+        )
+    (tmp_path / "gf").write_text("((A_x_p1:.12,A_x_p2:.17)D:.10,(B_p3:.10,B_p4:.12)D:.18)S;")
+    (tmp_path / "species").write_text("(A_x:5,B:5);")
+    results = tmp_path / "results"
+    args = ["--inputs", str(tmp_path), "--max_memory", "8.GB"]
+    invoke(tmp_path, "zoogle_counts.nf", results, args)
+    props = results / "protein_properties"
+    eligible = set()
+    for group, kept in groups.items():
+        summary, = props.rglob(f"{group}_summary_statistics.csv")
+        with summary.open() as stream:
+            proteins = [row["id"] for row in csv.DictReader(stream)]
+        assert proteins == kept
+        species = {p.rsplit("_", 1)[0] for p in proteins}
+        with (props / "family-counts" / f"{group}.tsv").open() as stream:
+            counts, = csv.DictReader(stream, delimiter="\t")
+        assert counts == {"alignment_columns": "8", "proteins": str(len(kept)), "species": str(len(species))}
+        if len(proteins) >= 4 and len(species) >= 2:
+            eligible.add(group)
+    assert set((results / "eligible").read_text().splitlines()) == eligible == {"four"}
+    work, = [p.parent for p in (tmp_path / "work").rglob(".command.sh") if "--numsites=8" in p.read_text()]
+    assert not list(work.glob("*.msa"))
+    scripts = Path(__file__).resolve().parents[1] / "bin/zoogle"
+    subprocess.run(["docker", "run", "--rm", "--platform", "linux/amd64",
+                    "-v", f"{scripts}:/scripts:ro", "-v", f"{tmp_path}:/test", "-w", "/test",
+                    "arcadiascience/zoogle:1.2.0", "Rscript", "/scripts/date_gene_family_tree.R",
+                    "gf", "species", "four.msa", "four", ".2", "old.nwk", "old.csv"], check=True)
+    dates = results / "gene_family_trees/time_calibrated"
+    assert (dates / "four_dated.newick").read_bytes() == (tmp_path / "old.nwk").read_bytes()
+    assert (dates / "four_calibrations.csv").read_bytes() == (tmp_path / "old.csv").read_bytes()
+    (results / "eligible").unlink()
+    assert "Submitted process" not in invoke(tmp_path, "zoogle_counts.nf", results, args)

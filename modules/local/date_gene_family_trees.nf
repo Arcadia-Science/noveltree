@@ -20,7 +20,7 @@ process DATE_GENE_FAMILY_TREES {
     storeDir "${params.outdir}/gene_family_trees/time_calibrated"
 
     input:
-    tuple val(meta), path(reconciled_tree), path(alignment), path(species_tree)
+    tuple val(meta), path(reconciled_tree), val(alignment_columns), path(species_tree)
     val age_bracket
     path age_bounds
     path dating_scripts
@@ -37,7 +37,7 @@ process DATE_GENE_FAMILY_TREES {
     def args = task.ext.args ?: ''
     """
     Rscript date_gene_family_tree.R \
-        ${reconciled_tree} ${species_tree} ${alignment} \
+        ${reconciled_tree} ${species_tree} --numsites=${alignment_columns} \
         ${meta.og} ${age_bracket} \
         ${meta.og}_dated.newick ${meta.og}_calibrations.csv ${age_bounds ?: ''}
 
