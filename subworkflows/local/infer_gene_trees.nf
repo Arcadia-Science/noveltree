@@ -38,7 +38,19 @@ if (params.iqtree_fasttree_fallback && params.tree_method == "iqtree") {
 }
 include { IQTREE as SUPPORT_FASTTREE } from '../../modules/nf-core-modified/iqtree'
 
-include { PREPARE_RECONCILIATION_TREE } from '../../modules/local/prepare_reconciliation_tree'
+// Reuse a previously successful search only when all products for this metric exist.
+def storedTree(outdir, meta, aln, method, metric) {
+    def dir = file("${outdir}/gene_family_trees")
+    def cutoff = metric == 'abayes' ? 85 : 80
+    def prefix = "${aln.baseName}_${method}"
+    def raw = dir.resolve("original/${prefix}.newick")
+    def report = dir.resolve("original/reports/${prefix}.iqtree")
+    def prep = dir.resolve("reconciliation_ready")
+    def ready = prep.resolve("${meta.og}_reconciliation_ready.newick")
+    def supports = prep.resolve("${meta.og}_treerecs_${metric}_t${cutoff}.newick")
+    def qc = prep.resolve("${meta.og}_reconciliation_qc.tsv")
+    [raw, report, ready, supports, qc].every { it.exists() } ? tuple(meta, raw, ready, supports, cutoff, qc) : null
+}
 
 workflow INFER_GENE_TREES {
     take:
@@ -165,15 +177,10 @@ workflow INFER_GENE_TREES {
         def store = "${params.outdir}/gene_family_trees/original"
         tree_tiered.iqtree.branch { meta, aln ->
             has_ft: params.iqtree_fasttree_fallback && file("${store}/fasttree_native/${aln.baseName}_ft.newick").exists()
-            has_iqtree: file("${store}/${aln.baseName}_iqt.newick").exists() &&
-                        file("${store}/reports/${aln.baseName}_iqt.iqtree").exists()
+            cached: storedTree(params.outdir, meta, aln, "iqt", params.treerecs_support) != null
             needs_iqtree: true
         }.set { routed }
-        cached_iqtree = routed.has_iqtree.map { meta, aln ->
-            tuple(meta, file("${store}/${aln.baseName}_iqt.newick"))
-        }
-        TREES(routed.needs_iqtree.map { meta, aln -> tuple(meta, aln, []) }, params.tree_model)
-        primary_trees = TREES.out.phylogeny.mix(cached_iqtree)
+        TREES(routed.needs_iqtree.join(map_link).map { meta, aln, mapping -> tuple(meta, aln, mapping, []) }, params.tree_model)
         ft_trees = FASTTREE_TIER2.out.phylogeny
 
         if (params.iqtree_fasttree_fallback) {
@@ -193,38 +200,40 @@ workflow INFER_GENE_TREES {
         // FastTree selected globally: run it on every family.
         TREES(cleaned_msas, params.tree_model)
         ft_trees = TREES.out.phylogeny
-        primary_trees = Channel.empty()
     }
 
-    def original = "${params.outdir}/gene_family_trees/original"
     ft_trees.join(cleaned_msas).branch { meta, tree, aln ->
-        cached: file("${original}/${aln.baseName}_ft.newick").exists() &&
-                file("${original}/reports/${aln.baseName}_ft.iqtree").exists()
+        cached: storedTree(params.outdir, meta, aln, "ft", params.treerecs_support) != null
         fit: true
-    }.set { ft_support }
-    SUPPORT_FASTTREE(ft_support.fit.map { meta, tree, aln -> tuple(meta, aln, tree) }, params.tree_model)
-    reused_ft = ft_support.cached.map { meta, tree, aln -> tuple(meta, file("${original}/${aln.baseName}_ft.newick")) }
-    raw_phylogeny = primary_trees.mix(SUPPORT_FASTTREE.out.phylogeny, reused_ft)
+    }.set { fixed }
+    SUPPORT_FASTTREE(fixed.fit.join(map_link)
+        .map { meta, tree, aln, mapping -> tuple(meta, aln, mapping, tree) }, params.tree_model)
+    cached = fixed.cached.map { meta, tree, aln -> storedTree(params.outdir, meta, aln, "ft", params.treerecs_support) }
+    if (params.tree_method == 'iqtree') {
+        cached = cached.mix(routed.cached.map { meta, aln -> storedTree(params.outdir, meta, aln, 'iqt', params.treerecs_support) })
+        raw_phylogeny = TREES.out.phylogeny.mix(SUPPORT_FASTTREE.out.phylogeny)
+        ready = TREES.out.tree.mix(SUPPORT_FASTTREE.out.tree)
+        supported = TREES.out.treerecs.mix(SUPPORT_FASTTREE.out.treerecs)
+        qc = TREES.out.qc.mix(SUPPORT_FASTTREE.out.qc)
+    } else {
+        raw_phylogeny = SUPPORT_FASTTREE.out.phylogeny
+        ready = SUPPORT_FASTTREE.out.tree
+        supported = SUPPORT_FASTTREE.out.treerecs
+        qc = SUPPORT_FASTTREE.out.qc
+    }
 
-    // Preserve the tree inferer's output unchanged in gene_family_trees/original.
-    // Reconciliation receives a separately validated, binary, numerically safe
-    // copy so tool-specific constraints never mutate the scientific source tree.
-    reconciliation_inputs = raw_phylogeny
-        .map { meta, tree -> tuple(meta.og, meta, tree) }
-        .join(map_link.map { meta, mapping -> tuple(meta.og, mapping) })
-        .join(cleaned_msas.map { meta, alignment -> tuple(meta.og, alignment) })
-        .map { og, meta, tree, mapping, alignment ->
-            tuple(meta, tree, mapping, alignment)
-        }
-    PREPARE_RECONCILIATION_TREE(reconciliation_inputs)
+    raw_phylogeny = raw_phylogeny.mix(cached.map { m, raw, r, sup, cut, q -> tuple(m, raw) })
+    ready = ready.mix(cached.map { m, raw, r, sup, cut, q -> tuple(m, r) })
+    supported = supported.mix(cached.map { m, raw, r, sup, cut, q -> tuple(m, sup, cut) })
+    qc = qc.mix(cached.map { m, raw, r, sup, cut, q -> tuple(m, q) })
 
     emit:
     property_tables = ch_property_tables
     fallback_rows
-    phylogeny = PREPARE_RECONCILIATION_TREE.out.tree
-    treerecs_input = PREPARE_RECONCILIATION_TREE.out.treerecs
+    phylogeny = ready
+    treerecs_input = supported
     original_phylogeny = raw_phylogeny
-    reconciliation_qc = PREPARE_RECONCILIATION_TREE.out.qc
+    reconciliation_qc = qc
     map_link
     cleaned_msas
 }

@@ -14,21 +14,28 @@ process IQTREE {
         requested.compareTo(max_mem) > 0 ? max_mem : requested
     }
 
-    container 'quay.io/biocontainers/iqtree:3.1.4--h8471819_0@sha256:6e5792be5219238604dcf8b7b8ba6677c49b7764e410475dd00cbc691594fc63'
+    container 'docker.io/arcadiascience/family_tree@sha256:1ef600cb990384906144ea369aafcbff524dc8c1432b17650e4addb7502bc0a0'
 
+
+    publishDir "${params.outdir}/gene_family_trees", mode: params.publish_dir_mode
 
     input:
-    tuple val(meta), path(alignment), path(topology, stageAs: "fixed/*")
+    tuple val(meta), path(alignment), path(mapping), path(topology, stageAs: "fixed/*")
     val model
 
     output:
-    tuple val(meta), path("${alignment.baseName}_${topology ? "ft" : "iqt"}.newick") , emit: phylogeny
-    path("reports/${alignment.baseName}_${topology ? "ft" : "iqt"}.iqtree"), emit: reports
+    tuple val(meta), path("original/${alignment.baseName}_${topology ? "ft" : "iqt"}.newick") , emit: phylogeny
+    path("original/reports/${alignment.baseName}_${topology ? "ft" : "iqt"}.iqtree"), emit: reports
+
+    tuple val(meta), path("reconciliation_ready/${meta.og}_reconciliation_ready.newick"), emit: tree
+    tuple val(meta), path("reconciliation_ready/${meta.og}_treerecs_${params.treerecs_support}_t${cutoff}.newick"), val(cutoff), emit: treerecs
+    tuple val(meta), path("reconciliation_ready/${meta.og}_reconciliation_qc.tsv"), emit: qc
 
     when:
     task.ext.when == null || task.ext.when
 
     script:
+    cutoff = params.treerecs_support == 'abayes' ? 85 : 80
     def args     = task.ext.args ?: ''
     def fast = params.tree_search == 'full' || (params.tree_search == 'adaptive' && meta.n_seq <= 200) ? '' : '--fast'
     // IQ-TREE appends its scores to any existing internal labels.
@@ -48,13 +55,14 @@ process IQTREE {
         exit 1
     fi
 
-    mv inferred.treefile '${prefix}_${method}.newick'
-    mkdir -p reports
-    mv inferred.iqtree 'reports/${prefix}_${method}.iqtree'
-
-    cat <<-END_VERSIONS > versions.yml
-    "${task.process}":
-        iqtree: \$(iqtree3 -version | head -n1)
-    END_VERSIONS
+    # Validation and output errors must never select FastTree.
+    trap 'exit 65' ERR
+    mkdir -p original/reports reconciliation_ready
+    mv inferred.treefile 'original/${prefix}_${method}.newick'
+    mv inferred.iqtree 'original/reports/${prefix}_${method}.iqtree'
+    time prepare_reconciliation_tree.py --orthogroup '${meta.og}' --tree 'original/${prefix}_${method}.newick' \\
+        --mapping '${mapping}' --alignment '${alignment}' --treerecs-support '${params.treerecs_support}' \\
+        --treerecs-tree 'reconciliation_ready/${meta.og}_treerecs_${params.treerecs_support}_t${cutoff}.newick' \\
+        --output 'reconciliation_ready/${meta.og}_reconciliation_ready.newick' --qc 'reconciliation_ready/${meta.og}_reconciliation_qc.tsv'
     """
 }
