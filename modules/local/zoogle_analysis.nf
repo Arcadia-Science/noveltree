@@ -29,7 +29,7 @@ process ZOOGLE_ANALYSIS {
         requested.compareTo(limit) > 0 ? limit : requested
     }
 
-    container 'arcadiascience/zoogle@sha256:49a40a15e0cf5df2af69c736886e3dc494efe91a332bbe887aecd0e770ef045e'
+    container 'arcadiascience/zoogle@sha256:bab3850ff7aa60e8ac1b7305468bf932aedbd249180a96765f966fe1177e3efc'
 
     storeDir "${params.outdir}/zoogle"
 
@@ -65,8 +65,10 @@ process ZOOGLE_ANALYSIS {
     # Enable error tracing
     options(error = function() {
         allocation_failed <- grepl("cannot allocate|std::bad_alloc|vector memory exhausted|out of memory", geterrmessage(), ignore.case = TRUE)
+        # A fork that disappears may have been killed under memory pressure.
+        worker_lost <- grepl("Distance worker exited without a result", geterrmessage(), fixed = TRUE)
         traceback(2)
-        quit(status = if (allocation_failed) 137L else 1L)
+        quit(status = if (allocation_failed || worker_lost) 137L else 1L)
     })
 
     # Save the work directory path where input files are staged

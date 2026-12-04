@@ -278,9 +278,20 @@ process_all_chunks <- function(pair_chunks, data_matrix, inv_cov) {
                        mc.cores = workers)
 
   # Populate a distance matrix and set the diagonal equal to zero
-  for (result in chunk_results) {
-    pair_chunk <- result$pair_chunk
+  for (chunk in seq_along(pair_chunks)) {
+    result <- chunk_results[[chunk]]
+    if (is.null(result)) {
+      stop("Distance worker exited without a result for chunk ", chunk, call. = FALSE)
+    }
+    if (inherits(result, "try-error")) {
+      stop("Distance worker failed for chunk ", chunk, ": ", as.character(result), call. = FALSE)
+    }
+    pair_chunk <- pair_chunks[[chunk]]
     distances <- result$distances
+    if (!identical(result$pair_chunk, pair_chunk) ||
+        !is.numeric(distances) || length(distances) != ncol(pair_chunk)) {
+      stop("Incomplete distance result for chunk ", chunk, call. = FALSE)
+    }
     row_indices <- pair_chunk[1, ]
     col_indices <- pair_chunk[2, ]
     for (i in seq_along(row_indices)) {

@@ -32,6 +32,20 @@ def test_compiled_scoring_workers():
         x <- matrix(seq_len(300), ncol=2)
         actual <- process_all_chunks(get_dist_pair_chunks(nrow(x), 10000), x, diag(2))
         stopifnot(isTRUE(all.equal(actual, unname(as.matrix(dist(x))))), set_blas_threads(2L) == 2L)
+        chunks <- get_dist_pair_chunks(nrow(x), 10000)
+        check_failure <- function(worker, expected) {
+          assign("process_single_chunk", worker, envir=.GlobalEnv)
+          msg <- tryCatch({process_all_chunks(chunks, x, diag(2)); ""},
+                          error=conditionMessage)
+          stopifnot(grepl(expected, msg, fixed=TRUE))
+        }
+        check_failure(function(pair_chunk, ...) {
+          if (identical(pair_chunk, chunks[[1]])) tools::pskill(Sys.getpid(), 9L)
+          original_worker(pair_chunk, ...)
+        }, "Distance worker exited without a result")
+        check_failure(function(...) stop("injected error"), "injected error")
+        check_failure(function(pair_chunk, ...) list(pair_chunk=pair_chunk, distances=1),
+                      "Incomplete distance result")
         """, text=True, check=True,
     )
 

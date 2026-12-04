@@ -42,7 +42,7 @@ The Docker image names follow this convention: `<BASE_NAME>:<SEMANTIC_VERSIONING
 | `SELECT_INFLATION` | [select_mcl_inflation_params](./select_mcl_inflation_params/) | `arcadiascience/select_mcl_inflation_params_08302023:1.0.0` |
 | `WITCH` | [WITCH v1.0.10](./witch/) | `arcadiascience/witch_1.0.10:1.0.0` |
 | `BUILD_REFERENCE_CHRONOGRAM` | [build_reference_chronogram v1.0.0](./build_reference_chronogram/) | `arcadiascience/build_reference_chronogram:1.0.0` |
-| `ZOOGLE_ANALYSIS` | [Zoogle scoring image](./zoogle/Dockerfile.scoring) | `arcadiascience/zoogle:1.3.0` |
+| `ZOOGLE_ANALYSIS` | [Zoogle scoring image](./zoogle/Dockerfile.scoring) | `arcadiascience/zoogle:1.3.1` |
 | `TIME_CALIBRATE_SPECIES_TREE`, `DATE_GENE_FAMILY_TREES` | [zoogle v1.2.0](./zoogle/) | `arcadiascience/zoogle:1.2.0` |
 
 ## NCBI assembly input image
@@ -68,4 +68,4 @@ From `docker/pigz/`, run `docker buildx bake --load` to build the four Linux AMD
 
 ### Zoogle scoring
 
-Build from the repository root with `docker build --platform linux/amd64 -f docker/zoogle/Dockerfile.scoring -t arcadiascience/zoogle:1.3.0 .`. The scoring image installs the seven native functions as an R package on top of the pinned 1.2.0 image.
+Build from the repository root with `docker build --platform linux/amd64 -f docker/zoogle/Dockerfile.scoring -t arcadiascience/zoogle:1.3.1 .`. The scoring image installs the seven native functions as an R package on top of the pinned 1.2.0 image.

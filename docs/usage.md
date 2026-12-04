@@ -618,7 +618,7 @@ GeneRax consume these audited copies from `gene_family_trees/reconciliation_read
 
 - Scoring uses two CPUs, subject to `--max_cpus`. The phylogenetic transformation can use both cores. During pairwise distance calculation, each R worker uses one BLAS thread.
 - Memory is based on the input protein count. The initial requests are 4 GiB through 500 proteins, 8 GiB through 1,000, 24 GiB through 2,500, 64 GiB through 5,000, and 192 GiB through 10,000. An unknown size starts at 8 GiB. Above 10,000 proteins the request scales with the square of the count from the 192 GiB tier. This last tier is an extrapolation.
-- A retry after exit 137 (including a reported R allocation failure) doubles the previous memory request up to `--max_memory`. Other retries retain the previous allocation. Before Nextflow 24.10, the previous task trace is unavailable, and the memory request grows with the attempt number.
+- A retry after exit 137 (including an R allocation failure or a distance worker that exits without returning its results) doubles the previous memory request up to `--max_memory`. Other retries retain the previous allocation. Before Nextflow 24.10, the previous task trace is unavailable, and the memory request grows with the attempt number.
 - Calculates phylogenetically-corrected protein distances using Mahalanobis distances
 - **Universal centroid analysis**: For all gene families, computes Mahalanobis distance from each protein to the family centroid, with protein-level rank p-values and species-level permutation p-values
 - **Reference analysis** _(optional)_: When `ref_species` is set (not `'none'`), performs permutation tests to identify proteins exceptionally (dis)similar to the reference species
