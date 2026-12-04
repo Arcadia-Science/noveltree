@@ -210,6 +210,8 @@ The `bin/zoogle/` directory contains code vendored from the [2024-organismal-sel
 5. **Phylogenetic profiles** — Species × gene-family matrices of duplication, loss, and speciation events per species-tree node per gene family.
 6. **Zoogle analyses** _(zoogle mode)_ — Physicochemical protein properties, time-calibrated trees, and phylogenetically-corrected protein distances for organism prioritization.
 
+On the default Zoogle route, each eligible family runs five tasks after orthogroup inference. Alignment includes trimming and protein properties. Gene-tree inference includes support preparation. Treerecs produces event and relationship tables, profile rows, and the refitted tree on one worker. Dating and Zoogle scoring each run independently once their inputs are ready. The species tree is shared across families.
+
 The pipeline distributes tasks in a highly parallel manner across available computational resources, supporting local execution, [AWS Batch](#running-on-aws-batch), and SLURM schedulers ([see Nextflow executor documentation](https://www.nextflow.io/docs/latest/executor.html)).
 
 ### Pipeline overview
@@ -245,16 +247,16 @@ flowchart TD
 
     GRAX -.->|"per-family ortholog and paralog tables"| ZOOG
     RECON -.->|zoogle mode| ZOOG
-    ORTHO -.->|zoogle mode| ZOOG
+    GT1 -.->|protein properties| ZOOG
+    GT2 -.->|protein properties| ZOOG
     subgraph ZOOG["ZOOGLE"]
         direction LR
-        PHYSCHEM["Protein<br/>Properties"] ~~~ TCAL["Time<br/>Calibration"] --> DATE["Date Gene<br/>Family Trees"] --> PDIST["Phylo-dist<br/>Analysis"]
+        PHYSCHEM["Properties from<br/>family alignment"] ~~~ TCAL["Time<br/>Calibration"] --> DATE["Date Gene<br/>Family Trees"] --> PDIST["Phylo-dist<br/>Analysis"]
     end
 
     style BUSCO_Q fill:none,stroke:#999
     style BUSCO fill:#f0f0f0,stroke:#999,stroke-dasharray: 5 5
     style ZOOG fill:#e8f4e8,stroke:#2d8a2d,color:#000
-    linkStyle 18,19 stroke:#333
 ```
 
 <details>
@@ -340,11 +342,11 @@ flowchart TD
     NOTRIM --> CLEAN
 
     CLEAN --> TREEQ{"Tree method?"}
-    TREEQ -->|"default: IQ-TREE"| IQTREE["IQ-TREE 3 fast search<br/>SH-aLRT / aBayes"]
+    TREEQ -->|"default: IQ-TREE"| IQTREE["IQ-TREE 3 fast search<br/>SH-aLRT / aBayes + reconciliation inputs"]
     IQTREE -.->|failure| FT_FB["FastTree<br/>(fallback)"]
     TREEQ -->|"explicit FastTree or above adaptive ceiling"| FT["FastTree"]
     IQTREE --> TREES["Gene Family Trees"]
-    FT_FB --> SUPPORT["IQ-TREE on fixed topology<br/>SH-aLRT / aBayes"]
+    FT_FB --> SUPPORT["IQ-TREE on fixed topology<br/>SH-aLRT / aBayes + reconciliation inputs"]
     FT --> SUPPORT
     SUPPORT --> TREES
 ```
@@ -369,8 +371,10 @@ flowchart TD
     ALL --> GRAX_F{"Per-family<br/>GeneRax?<br/>(full mode)"}
     GRAX_F -.->|yes| PF["GENERAX_PER_FAMILY<br/>SPR strategy"]
 
-    SPP --> GRAX_S["Treerecs (default) or GeneRax"]
-    GRAX_S -->|Treerecs topology| FIT["RAxML-NG fixed-topology length fit"]
+    SPP --> GRAX_S["Treerecs family job<br/>reconcile · write event, pair, HOG and profile tables<br/>fit lengths with RAxML-NG · restore root"]
+    SPP --> ALT["Optional GeneRax reconciliation"]
+    ALL --> ALT
+    ALT --> OUT
     ALL --> GRAX_S
 
     GRAX_S --> OUT["Reconciled trees<br/>Duplication and loss counts<br/>NHX files · Labeled species tree"]
@@ -383,7 +387,7 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-    OG_FAS["Original FASTAs<br/>+ Cleaned MSAs"] --> PHYSCHEM["PROTEIN_PROPERTIES<br/>AA composition · MW · pI<br/>GRAVY · Aromaticity · ..."]
+    OG_FAS["Original FASTAs<br/>+ Cleaned MSAs"] --> PHYSCHEM["Properties from the alignment worker<br/>AA composition · MW · pI<br/>GRAVY · Aromaticity · ..."]
 
     REFQ{"Reference tree<br/>provided?"}
     REFQ -->|no| BUILD["BUILD_REFERENCE_CHRONOGRAM<br/>TimeTree.org → UPGMA"]

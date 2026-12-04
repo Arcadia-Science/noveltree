@@ -6,6 +6,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## Unreleased
 
 ### Added
+- Default Zoogle family processing uses five workers in sequence for alignment and trimming, tree inference and preparation, reconciliation and length fitting, dating, and scoring. Reuse new runs with `-resume` and begin upgrades in a fresh output directory.
 - Both family tracks default to MAFFT L-INS-i through 200 proteins and NT-MAGUS-EMMA above 200. Adaptive mode uses NT-MAGUS-EMMA for 201–50,000 proteins and FAMSA above 50,000.
 - NCBI assembly inputs can supply annotated CDS translations when distributed proteins are unavailable. Shared protein accessions retain separate IDs for annotated loci.
 - Opt-in `arcadia_large` profile containing the OrthoFinder, SpeciesRax, bundle, ClipKIT, and large-family FastTree allocations validated on a 218-species plant dataset. Ordinary process resources remain aligned with the v2.0.0 release.

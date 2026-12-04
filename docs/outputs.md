@@ -102,7 +102,7 @@ GeneRax runs retain their existing `reconciliations/generax_per_species/` layout
 - `loss_count_per_per_species_gene_family.tsv`: Matrix of gene loss events per species-tree node per gene family.
 - `speciation_count_per_species_per_gene_family.tsv`: Matrix of speciation events per species-tree node per gene family.
 
-**11.** `protein_properties/` *(zoogle mode only)*: Amino acid composition and physicochemical property summaries from PROTEIN_PROPERTIES module.
+**11.** `protein_properties/` *(zoogle mode only)*: Amino acid composition and physicochemical property summaries computed for surviving proteins during alignment on the default route.
 
 - `family-counts/{OG}.tsv` records the protein and species counts in the property summary. Zoogle uses the counts to select eligible families.
 - `aa-summary-stats/across-family-summaries/`: Aggregated statistics across all gene families.

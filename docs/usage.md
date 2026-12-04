@@ -345,6 +345,12 @@ When applying NovelTree to the dataset used in [the associated pub](https://doi.
 
 ---
 
+## Family tasks and resumption
+
+Start a fresh `--outdir` when upgrading to the consolidated family tasks. For subsequent launches, use `-resume` with the same work and launch directories. Alignment, trimming and protein properties share one worker under `auto`, `adaptive` and `nt-magus-emma`. Explicit single-aligner routes retain the standalone trimmer and properties tasks. Property calculations use the original residues of proteins retained by alignment QC. Custom worker images supplied through `--family_alignment_container` (MAFFT/FAMSA) or `--nt_magus_emma_container` must include the requested trimmer and, for Zoogle, the protein-property dependencies.
+
+IQ-TREE prepares reconciliation inputs after a successful search or fixed-topology support calculation. FastTree's native topology remains a checkpoint. Each Treerecs task writes the family’s events, pair tables and profile rows before fitting substitution lengths. An ordinary fit failure publishes those biological results and a fit status. A killed worker retries the whole family. Dating consumes successfully fitted trees, and Zoogle scoring consumes dated trees with eligible properties.
+
 ## Pipeline steps
 
 1. `INPUT_CHECK`: Proteomes are staged locally (including downloaded from S3 or other cloud storage if necessary)
@@ -374,7 +380,7 @@ When applying NovelTree to the dataset used in [the associated pub](https://doi.
 16. Collect per-family duplication, loss, and speciation profiles into three run-wide tables.
 17. `TIME_CALIBRATE_SPECIES_TREE` _(zoogle mode only)_: Validate that the inferred root still matches the shared reference chronogram, then time-calibrate it using treePL penalized likelihood
 18. `DATE_GENE_FAMILY_TREES` _(zoogle mode only)_: Time-calibrate gene family trees using speciation node ages from the dated species tree. Only speciation nodes from reconciliation are used as calibration points.
-19. `PROTEIN_PROPERTIES` _(zoogle mode only)_: Calculate amino acid composition and physicochemical properties for all gene families
+19. Protein properties _(Zoogle mode only)_. The alignment worker computes amino acid composition and physicochemical properties for families that pass alignment QC
 20. `ZOOGLE` _(zoogle mode only)_: Calculate phylogenetically-corrected protein distances using Mahalanobis distances and permutation tests
 
 
