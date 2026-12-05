@@ -38,6 +38,74 @@ if (params.iqtree_fasttree_fallback && params.tree_method == "iqtree") {
 }
 include { IQTREE as SUPPORT_FASTTREE } from '../../modules/nf-core-modified/iqtree'
 
+// Listing a directory once supplies all its object sizes on S3 without a HEAD per file.
+def alignmentFileSizes() {
+    def directories = { dir ->
+        def sizes = [:]
+        if (dir.exists()) java.nio.file.Files.newDirectoryStream(dir).withCloseable { files ->
+            files.each { path ->
+                try {
+                    sizes[path.name] = java.nio.file.Files.size(path)
+                } catch (java.nio.file.NoSuchFileException ignored) {
+                    // A published symlink can outlive its work directory.
+                }
+            }
+        }
+        sizes
+    }.memoize()
+    return { path -> directories(path.parent).getOrDefault(path.name, -1L) }
+}
+
+// A plain relaunch has no Nextflow task cache. Recover this family's published
+// outputs, including the intentionally empty alignment and map after trimming QC.
+def storedFamilyAlignment(root, family, prefix, method, trimmer, properties, storedSize) {
+    def stem = "${prefix}_${method}"
+    def original = root.resolve("alignments/original")
+    def raw = original.resolve("${stem}.fa")
+    def rawMap = original.resolve("species_protein_maps/${prefix}_map.link")
+    def trimmed = root.resolve("alignments/trimmed")
+    def msa = trimmer == 'none' ? raw : trimmed.resolve("${stem}_${trimmer}.fa")
+    def mapping = trimmer == 'none' ? rawMap : trimmed.resolve("species_protein_maps/${stem}_map.link")
+    def nonempty = [raw, rawMap]
+    def required = [msa, mapping]
+    if (trimmer == 'cialign') {
+        required.addAll([trimmed.resolve("removed_sites/${stem}_removed.txt"), trimmed.resolve("log_files/${stem}_log.txt")])
+    }
+    if (method == 'emma') {
+        def report = original.resolve("${stem}.json")
+        nonempty << report
+        def archive = original.resolve("${stem}_full.fa.gz")
+        if (storedSize(report) > 0 && storedSize(archive) <= 0) {
+            def details = new groovy.json.JsonSlurper().parseText(report.text)
+            if (details.insertion_only_columns > 0) nonempty << archive
+        }
+    }
+    def stats = null
+    def counts = null
+    if (properties && storedSize(msa) > 0) {
+        def base = root.resolve('protein_properties/aa-summary-stats/per-family-summaries')
+        stats = base.resolve("aa-physical-properties/${family}_summary_statistics.csv")
+        counts = root.resolve("protein_properties/family-counts/${family}.tsv")
+        nonempty.addAll([stats, counts,
+            base.resolve("aa-physical-property-sds/${family}_summary_statistics_sd.csv"),
+            base.resolve("aa-physical-property-autocorr/${family}_summary_statistics_autocorr.csv"),
+            base.resolve("aa-counts/${family}_aa_composition_counts.csv"),
+            base.resolve("aa-proportions/${family}_aa_composition_percentages.csv")])
+    }
+    def missing = nonempty.find { storedSize(it) <= 0 } ?: required.find { storedSize(it) < 0 }
+    if (!missing && (storedSize(msa) == 0) == (storedSize(mapping) == 0)) {
+        return [msa: msa, mapping: mapping, stats: stats, counts: counts]
+    }
+    // Never realign underneath a previously inferred tree, including native FastTree output.
+    def trees = root.resolve('gene_family_trees')
+    if ([trees.resolve("reconciliation_ready/${family}_reconciliation_ready.newick"),
+         trees.resolve("original/${msa.baseName}_iqt.newick"), trees.resolve("original/${msa.baseName}_ft.newick"),
+         trees.resolve("original/fasttree_native/${msa.baseName}_ft.newick")].any { storedSize(it) >= 0 }) {
+        return [incomplete: missing ?: msa]
+    }
+    return null
+}
+
 // Reuse a previously successful search only when all products for this metric exist.
 def storedTree(outdir, meta, aln, method, metric) {
     def dir = file("${outdir}/gene_family_trees")
@@ -59,74 +127,58 @@ workflow INFER_GENE_TREES {
     main:
 
     if (params.aligner in ['auto','adaptive','nt-magus-emma']) {
-        // ── Size-adaptive alignment routing ──────────────────────────────
-        // Branch into tiers based on sequence count (meta.n_seq set in main.nf)
-        fas.branch {
-            tier1: params.aligner != 'nt-magus-emma' && it[0].n_seq <= params.align_tier1_max
-            tier2: params.aligner != 'adaptive' || it[0].n_seq <= params.align_tier2_max
-            tier3: true
-        }.set { tiered }
+        def root = file(params.outdir)
+        def priorAlignments = root.resolve('alignments').exists()
+        def checkPublished = !workflow.resume && (priorAlignments || root.resolve('gene_family_trees/original').exists())
+        def storedSize = alignmentFileSizes()
+        fas.branch { meta, fasta, mapping ->
+            def small = params.aligner != 'nt-magus-emma' && meta.n_seq <= params.align_tier1_max
+            def large = params.aligner == 'adaptive' && !small && meta.n_seq > params.align_tier2_max
+            def fallback = !large && priorAlignments && (storedSize(root.resolve("alignments/original/${fasta.baseName}_famsa.fa")) >= 0 ||
+                storedSize(root.resolve("alignments/fallback_events/${meta.og}.tsv")) >= 0)
+            def method = (fallback || large) ? 'famsa' : small ? (params.mafft_mode ?: 'linsi') : 'emma'
+            def saved = checkPublished ? storedFamilyAlignment(root, meta.og, fasta.baseName, method, params.msa_trimmer, params.zoogle, storedSize) : null
+            cached: saved != null
+                if (saved.incomplete) throw new IllegalStateException("Incomplete alignment outputs for ${meta.og} (${saved.incomplete}) alongside a stored gene tree. Restore the missing or damaged outputs or use a fresh --outdir.")
+                return tuple(meta, saved, fallback)
+            previous_fallback: fallback
+            tier1: small
+            tier3: large
+            tier2: true
+        }.set { routed_alignments }
 
-        // ── storeDir-aware pre-filter for alignment fallback ─────────────
-        // On resume, OGs that previously fell back to FAMSA have only a
-        // _famsa.fa in storeDir — no MAFFT/NT-MAGUS-EMMA output.  Without this
-        // filter, MAFFT/NT-MAGUS-EMMA would rerun them (and fail again) before
-        // routing to FAMSA_FALLBACK.  We check storeDir upfront.
-        def alnStore = "${params.outdir}/alignments/original"
+        MAFFT_TIER1(routed_alignments.tier1, params.mafft_mode ?: 'linsi')
+        NT_MAGUS_EMMA(routed_alignments.tier2, 'emma')
+        FAMSA_TIER3(routed_alignments.tier3, 'famsa')
 
-        tiered.tier1.branch { meta, fasta, family_map ->
-            has_famsa: file("${alnStore}/${fasta.baseName}_famsa.fa").exists()
-            needs_aligner: true
-        }.set { tier1_routed }
-
-        tiered.tier2.branch { meta, fasta, family_map ->
-            has_famsa: file("${alnStore}/${fasta.baseName}_famsa.fa").exists()
-            needs_aligner: true
-        }.set { tier2_routed }
-
-        // Tier 1: MAFFT E-INS-i or L-INS-i (small families, ≤200 seqs)
-        MAFFT_TIER1(tier1_routed.needs_aligner, params.mafft_mode ?: 'linsi')
-
-        // Tier 2: NT-MAGUS-EMMA (above the small-family cutoff by default)
-        NT_MAGUS_EMMA(tier2_routed.needs_aligner, 'emma')
-
-        // Tier 3: FAMSA2 with accuracy flags (large families, >50,000 seqs)
-        FAMSA_TIER3(tiered.tier3, 'famsa')
-
-        // Detect vanished OGs: present in input but absent from output.
-        // Any failure (tool or infrastructure) is ignored by Nextflow,
-        // producing no output for that OG — route it to FAMSA_FALLBACK.
+        // A primary aligner that exhausts its retry emits no alignment. Send its
+        // original inputs to FAMSA. Postprocessing failures stop the run.
         tier1_produced = MAFFT_TIER1.out.msas.map { meta, aln -> [meta.og, true] }
-        newly_failed_tier1 = tier1_routed.needs_aligner
+        newly_failed_tier1 = routed_alignments.tier1
             .map { meta, fasta, family_map -> [meta.og, true] }
             .join(tier1_produced, remainder: true)
             .filter { it[2] == null }          // no match in output → vanished
             .map { it[0] }                     // OG id
-            .join(tier1_routed.needs_aligner.map { meta, fasta, family_map -> [meta.og, meta, fasta, family_map] })
+            .join(routed_alignments.tier1.map { meta, fasta, family_map -> [meta.og, meta, fasta, family_map] })
             .map { og, meta, fasta, family_map -> [meta, fasta, family_map] }
 
         tier2_produced = NT_MAGUS_EMMA.out.msas.map { meta, aln -> [meta.og, true] }
-        newly_failed_tier2 = tier2_routed.needs_aligner
+        newly_failed_tier2 = routed_alignments.tier2
             .map { meta, fasta, family_map -> [meta.og, true] }
             .join(tier2_produced, remainder: true)
             .filter { it[2] == null }
             .map { it[0] }
-            .join(tier2_routed.needs_aligner.map { meta, fasta, family_map -> [meta.og, meta, fasta, family_map] })
+            .join(routed_alignments.tier2.map { meta, fasta, family_map -> [meta.og, meta, fasta, family_map] })
             .map { og, meta, fasta, family_map -> [meta, fasta, family_map] }
 
-        fallback_rows = newly_failed_tier1.mix(newly_failed_tier2, tier1_routed.has_famsa, tier2_routed.has_famsa)
-            .map { meta, fa, mapping ->
-                def event = file("${params.outdir}/alignments/fallback_events/${meta.og}.tsv")
-                event.exists() ? event.text.trim() : "${meta.og}\tunknown\tprimary failure details unavailable"
+        fallback_inputs = newly_failed_tier1.mix(newly_failed_tier2, routed_alignments.previous_fallback)
+        FAMSA_FALLBACK(fallback_inputs, 'famsa')
+        fallback_rows = fallback_inputs.map { meta, fa, mapping -> meta.og }
+            .mix(routed_alignments.cached.filter { meta, saved, fallback -> fallback }.map { meta, saved, fallback -> meta.og })
+            .map { family ->
+                def event = root.resolve("alignments/fallback_events/${family}.tsv")
+                event.exists() ? event.text.trim() : "${family}\tunknown\tprimary failure details unavailable"
             }
-
-        // Run FAMSA fallback: fresh failures + pre-existing fallback OGs
-        FAMSA_FALLBACK(
-            newly_failed_tier1
-                .mix(newly_failed_tier2)
-                .mix(tier1_routed.has_famsa)
-                .mix(tier2_routed.has_famsa), 'famsa'
-        )
 
         ch_property_tables = MAFFT_TIER1.out.summary_stats.mix(NT_MAGUS_EMMA.out.summary_stats,
             FAMSA_TIER3.out.summary_stats, FAMSA_FALLBACK.out.summary_stats)
@@ -139,6 +191,10 @@ workflow INFER_GENE_TREES {
             all_map_links = MAFFT_TIER1.out.trimmed_map.mix(NT_MAGUS_EMMA.out.trimmed_map,
                 FAMSA_TIER3.out.trimmed_map, FAMSA_FALLBACK.out.trimmed_map)
         }
+        all_msas = all_msas.mix(routed_alignments.cached.map { meta, saved, fallback -> tuple(meta, saved.msa) })
+        all_map_links = all_map_links.mix(routed_alignments.cached.map { meta, saved, fallback -> tuple(meta, saved.mapping) })
+        ch_property_tables = ch_property_tables.mix(routed_alignments.cached.filter { meta, saved, fallback -> saved.stats != null }
+            .map { meta, saved, fallback -> tuple(meta, saved.stats, saved.counts) })
         cleaned_msas = all_msas.filter { meta, msa -> msa.size() > 0 }
         map_link = all_map_links.filter { meta, mapping -> mapping.size() > 0 }
     } else {

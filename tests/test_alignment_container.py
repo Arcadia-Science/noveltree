@@ -47,6 +47,31 @@ def test_alignment_tracks(tmp_path, trimmer):
     assert 'Submitted process' not in repeated
     assert (out / 'alignments/famsa_fallbacks.tsv').read_text().splitlines() == report
 
+    fresh = tmp_path / 'new_launch'
+    fresh.mkdir()
+    paths = [p for p in (out / 'alignments').rglob('*') if p.is_file() and p.name != 'famsa_fallbacks.tsv']
+    previous = {p: p.stat().st_mtime_ns for p in paths}
+    relaunched = invoke(fresh, 'alignments.nf', out, args)
+    assert 'Submitted process' not in relaunched
+    assert {p: p.stat().st_mtime_ns for p in paths} == previous
+    assert (out / 'alignments/famsa_fallbacks.tsv').read_text().splitlines() == report
+
+    if trimmer == 'clipkit':
+        # Incomplete stage-out must never put a newly generated MSA under a stored tree.
+        missing = out / 'alignments/trimmed/species_protein_maps/OGbackbone_emma_map.link'
+        missing.unlink()
+        with pytest.raises(AssertionError, match='Incomplete alignment outputs for OGbackbone'):
+            invoke(fresh, 'alignments.nf', out, args)
+        # An interruption before tree inference only needs the incomplete family rebuilt.
+        for path in (out / 'gene_family_trees').rglob('OGbackbone*'):
+            if path.is_file():
+                path.unlink()
+        recovered = invoke(fresh, 'alignments.nf', out, args)
+        submitted = [line for line in recovered.splitlines() if 'Submitted process' in line]
+        assert any('NT_MAGUS_EMMA (OGbackbone)' in line for line in submitted)
+        assert all('(OGbackbone)' in line for line in submitted)
+        assert missing.stat().st_size
+
 
 @pytest.mark.parametrize('mode,largest_method', [('auto', 'emma'), ('adaptive', 'famsa')])
 def test_size_boundaries(tmp_path, mode, largest_method):
@@ -60,9 +85,12 @@ def test_size_boundaries(tmp_path, mode, largest_method):
         (fixtures / f'Size{count}.fa').write_text(source)
         (fixtures / f'Size{count}.map.link').write_text(mapping)
     out = tmp_path / 'out'
-    invoke(tmp_path, 'alignments.nf', out, [
-        '-c', str(INTEGRATION / 'alignment.config'), '--fixtures', str(fixtures),
-        '--aligner', mode, '--mafft_mode', 'linsi', '--msa_trimmer', 'none',
-    ])
+    args = ['-c', str(INTEGRATION / 'alignment.config'), '--fixtures', str(fixtures),
+            '--aligner', mode, '--mafft_mode', 'linsi', '--msa_trimmer', 'none']
+    invoke(tmp_path, 'alignments.nf', out, args)
     for count, method in tiers.items():
         assert (out / f'alignments/original/Size{count}_{method}.fa').stat().st_size
+    relaunch = tmp_path / 'plain_relaunch'
+    relaunch.mkdir()
+    assert 'Submitted process' not in invoke(relaunch, 'alignments.nf', out, args)
+    assert (out / 'alignments/famsa_fallbacks.tsv').read_text().splitlines() == ['family\tprimary_aligner\treason']
