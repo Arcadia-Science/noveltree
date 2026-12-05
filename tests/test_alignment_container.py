@@ -12,7 +12,7 @@ def test_alignment_tracks(tmp_path, trimmer):
     fixtures = tmp_path / 'families'
     fixtures.mkdir()
     sequences = (INTEGRATION / 'fixtures/OGwitch.fa').read_text().splitlines()[1::2]
-    for family, count in [('OGbackbone', 8), ('OGquery', 16), ('OGfallback', 8)]:
+    for family, count in [('OGbackbone', 8), ('OGquery', 16), ('OGfallback', 8), ('OGsmallfallback', 6)]:
         with (fixtures / f'{family}.fa').open('w') as fasta, (fixtures / f'{family}.map.link').open('w') as mapping:
             for i in range(count):
                 species = f'S{i}'
@@ -22,11 +22,13 @@ def test_alignment_tracks(tmp_path, trimmer):
                 fasta.write(f'>{species}_p\n{sequence}\n')
                 mapping.write(f'{species}_p\t{species}\n')
     out = tmp_path / 'out'
-    args = ['-c', str(INTEGRATION / 'alignment.config'), '--fixtures', str(fixtures), '--msa_trimmer', trimmer]
+    args = ['-c', str(INTEGRATION / 'alignment.config'), '--fixtures', str(fixtures),
+            '--aligner', 'auto', '--align_tier1_max', '6', '--msa_trimmer', trimmer]
     invoke(tmp_path, 'alignments.nf', out, args)
-    for family in ('OGbackbone', 'OGquery', 'OGfallback'):
+    fallbacks = {'OGsmallfallback': 'MAFFT', 'OGfallback': 'NT-MAGUS-EMMA'}
+    for family in ('OGbackbone', 'OGquery', *fallbacks):
         original = out / 'alignments/original'
-        suffix = 'famsa' if family == 'OGfallback' else 'emma'
+        suffix = 'famsa' if family in fallbacks else 'emma'
         aligned = (original / f'{family}_{suffix}.fa').read_text().splitlines()
         expected = (fixtures / f'{family}.fa').read_text().splitlines()
         assert sorted(x for x in aligned if x.startswith('>')) == sorted(x for x in expected if x.startswith('>'))
@@ -35,9 +37,15 @@ def test_alignment_tracks(tmp_path, trimmer):
     assert not json.loads((original / 'OGquery_emma.json').read_text())['prefilter']['enabled']
     report = (out / 'alignments/famsa_fallbacks.tsv').read_text().splitlines()
     assert report[0] == 'family\tprimary_aligner\treason'
-    assert [line.split('\t')[0] for line in report[1:]] == ['OGfallback']
+    events = []
+    for family, aligner in fallbacks.items():
+        event = f"{family}\t{aligner}\tfailed after 2 attempt(s), exit 42"
+        assert (out / f"alignments/fallback_events/{family}.tsv").read_text().strip() == event
+        events.append(event)
+    assert sorted(report[1:]) == sorted(events)
     repeated = invoke(tmp_path, 'alignments.nf', out, [*args, '-resume'])
     assert 'Submitted process' not in repeated
+    assert (out / 'alignments/famsa_fallbacks.tsv').read_text().splitlines() == report
 
 
 @pytest.mark.parametrize('mode,largest_method', [('auto', 'emma'), ('adaptive', 'famsa')])
