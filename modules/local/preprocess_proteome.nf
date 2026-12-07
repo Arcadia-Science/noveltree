@@ -17,7 +17,8 @@ process PREPROCESS_PROTEOME {
     task.ext.when == null || task.ext.when
 
     script:
-    def skip_cdhit = meta.reference_proteome == 'yes' || meta.gene_filtered == true
+    // The resource directives use the same per-task decision as the command.
+    skip_cdhit = meta.reference_proteome == 'yes' || meta.gene_filtered == true
     def cdhit_threshold = meta.transdecoder == 'yes' ? '0.97' : '1.00'
     """
     # Decompress if gzipped

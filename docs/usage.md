@@ -177,6 +177,9 @@ Quote CSV fields containing commas; normalized species names must be unique.
 | `no` | `no` | `yes` | GFF3-based filtering keeps distinct genes with identical proteins. Header-based filtering is followed by CD-HIT at 100% identity. |
 | `no` | `no` | `no` | Quality cleanup → CD-HIT 100% (exact dedup) |
 
+On the first attempt, preprocessing requests 1 CPU and 2 GiB when it skips
+CD-HIT and 16 CPUs and 12 GiB when it runs CD-HIT. Your resource caps apply to both.
+
 Optional preprocessing removes stop codons, replaces ambiguous J/B/Z residues
 with X, and filters sequences shorter than `--min_protein_length` (default: 50
 aa). The subsequent mandatory canonicalization step converts selenocysteine (U)
