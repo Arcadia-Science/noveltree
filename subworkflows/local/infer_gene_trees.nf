@@ -13,6 +13,7 @@ if (!(params.aligner in ['auto','adaptive','nt-magus-emma'])) {
 
 // Primary aligners and FAMSA fallback for size-based and EMMA routes.
 if (params.aligner in ['auto','adaptive','nt-magus-emma']) {
+    include { PROTEIN_PROPERTIES as BACKFILL_PROTEIN_PROPERTIES } from '../../modules/local/protein_properties'
     include { ALIGN_FAMILY as MAFFT_TIER1 } from '../../modules/local/align_family'
     include { ALIGN_FAMILY as NT_MAGUS_EMMA } from '../../modules/local/align_family'
     include { ALIGN_FAMILY as FAMSA_TIER3 } from '../../modules/local/align_family'
@@ -58,7 +59,8 @@ def alignmentFileSizes() {
 
 // A plain relaunch has no Nextflow task cache. Recover this family's published
 // outputs, including the intentionally empty alignment and map after trimming QC.
-def storedFamilyAlignment(root, family, prefix, method, trimmer, properties, storedSize) {
+def storedFamilyAlignment(root, family, fasta, method, trimmer, storedSize) {
+    def prefix = fasta.baseName
     def stem = "${prefix}_${method}"
     def original = root.resolve("alignments/original")
     def raw = original.resolve("${stem}.fa")
@@ -80,21 +82,9 @@ def storedFamilyAlignment(root, family, prefix, method, trimmer, properties, sto
             if (details.insertion_only_columns > 0) nonempty << archive
         }
     }
-    def stats = null
-    def counts = null
-    if (properties && storedSize(msa) > 0) {
-        def base = root.resolve('protein_properties/aa-summary-stats/per-family-summaries')
-        stats = base.resolve("aa-physical-properties/${family}_summary_statistics.csv")
-        counts = root.resolve("protein_properties/family-counts/${family}.tsv")
-        nonempty.addAll([stats, counts,
-            base.resolve("aa-physical-property-sds/${family}_summary_statistics_sd.csv"),
-            base.resolve("aa-physical-property-autocorr/${family}_summary_statistics_autocorr.csv"),
-            base.resolve("aa-counts/${family}_aa_composition_counts.csv"),
-            base.resolve("aa-proportions/${family}_aa_composition_percentages.csv")])
-    }
     def missing = nonempty.find { storedSize(it) <= 0 } ?: required.find { storedSize(it) < 0 }
     if (!missing && (storedSize(msa) == 0) == (storedSize(mapping) == 0)) {
-        return [msa: msa, mapping: mapping, stats: stats, counts: counts]
+        return [msa: msa, mapping: mapping, fasta: fasta]
     }
     // Never realign underneath a previously inferred tree, including native FastTree output.
     def trees = root.resolve('gene_family_trees')
@@ -104,6 +94,18 @@ def storedFamilyAlignment(root, family, prefix, method, trimmer, properties, sto
         return [incomplete: missing ?: msa]
     }
     return null
+}
+
+def storedFamilyProperties(root, family, storedSize) {
+    def base = root.resolve('protein_properties/aa-summary-stats/per-family-summaries')
+    def stats = base.resolve("aa-physical-properties/${family}_summary_statistics.csv")
+    def counts = root.resolve("protein_properties/family-counts/${family}.tsv")
+    def tables = [stats, counts,
+        base.resolve("aa-physical-property-sds/${family}_summary_statistics_sd.csv"),
+        base.resolve("aa-physical-property-autocorr/${family}_summary_statistics_autocorr.csv"),
+        base.resolve("aa-counts/${family}_aa_composition_counts.csv"),
+        base.resolve("aa-proportions/${family}_aa_composition_percentages.csv")]
+    tables.every { storedSize(it) > 0 } ? tuple(stats, counts) : null
 }
 
 // Reuse a previously successful search only when all products for this metric exist.
@@ -137,7 +139,7 @@ workflow INFER_GENE_TREES {
             def fallback = !large && priorAlignments && (storedSize(root.resolve("alignments/original/${fasta.baseName}_famsa.fa")) >= 0 ||
                 storedSize(root.resolve("alignments/fallback_events/${meta.og}.tsv")) >= 0)
             def method = (fallback || large) ? 'famsa' : small ? (params.mafft_mode ?: 'linsi') : 'emma'
-            def saved = checkPublished ? storedFamilyAlignment(root, meta.og, fasta.baseName, method, params.msa_trimmer, params.zoogle, storedSize) : null
+            def saved = checkPublished ? storedFamilyAlignment(root, meta.og, fasta, method, params.msa_trimmer, storedSize) : null
             cached: saved != null
                 if (saved.incomplete) throw new IllegalStateException("Incomplete alignment outputs for ${meta.og} (${saved.incomplete}) alongside a stored gene tree. Restore the missing or damaged outputs or use a fresh --outdir.")
                 return tuple(meta, saved, fallback)
@@ -193,8 +195,18 @@ workflow INFER_GENE_TREES {
         }
         all_msas = all_msas.mix(routed_alignments.cached.map { meta, saved, fallback -> tuple(meta, saved.msa) })
         all_map_links = all_map_links.mix(routed_alignments.cached.map { meta, saved, fallback -> tuple(meta, saved.mapping) })
-        ch_property_tables = ch_property_tables.mix(routed_alignments.cached.filter { meta, saved, fallback -> saved.stats != null }
-            .map { meta, saved, fallback -> tuple(meta, saved.stats, saved.counts) })
+        if (params.zoogle) {
+            routed_alignments.cached.filter { meta, saved, fallback -> storedSize(saved.msa) > 0 }
+                .branch { meta, saved, fallback ->
+                    def tables = storedFamilyProperties(root, meta.og, storedSize)
+                    ready: tables != null
+                        return tuple(meta, tables[0], tables[1])
+                    missing: true
+                        return tuple(meta, saved.fasta, saved.msa)
+                }.set { cached_properties }
+            BACKFILL_PROTEIN_PROPERTIES(cached_properties.missing)
+            ch_property_tables = ch_property_tables.mix(cached_properties.ready, BACKFILL_PROTEIN_PROPERTIES.out.summary_stats)
+        }
         cleaned_msas = all_msas.filter { meta, msa -> msa.size() > 0 }
         map_link = all_map_links.filter { meta, mapping -> mapping.size() > 0 }
     } else {

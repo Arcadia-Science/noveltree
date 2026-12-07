@@ -1,10 +1,12 @@
 import csv
 
+import pytest
+
 from container_helpers import CONTAINER_TESTS, INTEGRATION, invoke
 
 
-@CONTAINER_TESTS
-def test_default_zoogle_family_uses_five_jobs(tmp_path):
+@pytest.fixture
+def family_args(tmp_path):
     family = "family"
     fasta = tmp_path / "family.fa"
     fasta.write_bytes((INTEGRATION / "fixtures/OGwitch.fa").read_bytes())
@@ -14,10 +16,16 @@ def test_default_zoogle_family_uses_five_jobs(tmp_path):
     species.write_text("(((A:4,B:4):4,(C:4,D:4):4):8,((E:4,F:4):4,(G:4,H:4):4):8);\n")
     manifest = tmp_path / "families.tsv"
     manifest.write_text(f"family\tproteins\tlongest\tfasta\tmapping\n{family}\t8\t60\t{fasta}\t{mapping}\n")
+    return ["-c", str(INTEGRATION / "family_jobs.config"), "--dated_species_tree", str(species),
+            "--family_manifest", str(manifest)]
+
+
+@CONTAINER_TESTS
+def test_default_zoogle_family_uses_five_jobs(tmp_path, family_args):
+    family = "family"
     results = tmp_path / "results"
     trace = tmp_path / "trace.tsv"
-    args = ["-c", str(INTEGRATION / "family_jobs.config"), "--dated_species_tree", str(species),
-            "--family_manifest", str(manifest), "-with-trace", str(trace)]
+    args = [*family_args, "-with-trace", str(trace)]
     invoke(tmp_path, "family_jobs.nf", results, args)
     with trace.open() as handle:
         jobs = [row["name"].split(":")[-1] for row in csv.DictReader(handle, delimiter="\t")]
@@ -47,3 +55,60 @@ def test_default_zoogle_family_uses_five_jobs(tmp_path):
     assert not any(name in rejected for name in ("TREES (family)", "RECONCILE_FAMILY (family)", "ZOOGLE_ANALYSIS (family)"))
     again = invoke(fresh, "family_jobs.nf", filtered, [*args[:-2], "--min_ungapped_length", "5000"])
     assert not any("(family)" in line for line in again.splitlines() if "Submitted process" in line)
+
+
+@CONTAINER_TESTS
+def test_enable_zoogle_on_plain_relaunch(tmp_path, family_args):
+    # One extra protein fails trimming QC. Its residues must stay out of the summaries.
+    fasta = tmp_path / "family.fa"
+    with fasta.open("a") as stream:
+        stream.write(">A_short\nMA\n")
+    with (tmp_path / "family.map").open("a") as stream:
+        stream.write("A_short\tA\n")
+    manifest = tmp_path / "families.tsv"
+    manifest.write_text(manifest.read_text().replace("family\t8\t", "family\t9\t"))
+    rejected = tmp_path / "rejected.fa"
+    rejected.write_text("\n".join(fasta.read_text().splitlines()[:6]) + "\n")
+    mapping = tmp_path / "rejected.map"
+    mapping.write_text("A_p\tA\nB_p\tB\nC_p\tC\n")
+    with manifest.open("a") as stream:
+        stream.write(f"rejected\t3\t60\t{rejected}\t{mapping}\n")
+
+    results = tmp_path / "results"
+    props = results / "protein_properties"
+    invoke(tmp_path, "family_jobs.nf", results, [*family_args, "--zoogle", "false"])
+    assert not props.exists()
+    assert not (results / "zoogle").exists()
+    assert (results / "alignments/trimmed/rejected_linsi_clipkit.fa").stat().st_size == 0
+    files = [path for folder in ("alignments", "gene_family_trees/original")
+             for path in (results / folder).rglob("*") if path.is_file()]
+    original = {path: (path.stat().st_mtime_ns, path.read_bytes()) for path in files}
+
+    fresh = tmp_path / "new_launch"
+    fresh.mkdir()
+
+    def relaunch():
+        log = invoke(fresh, "family_jobs.nf", results, [*family_args, "--zoogle", "true"])
+        return [line.split("process > ")[-1].split(":")[-1] for line in log.splitlines() if "Submitted process" in line]
+
+    submitted = relaunch()
+    assert [job for job in submitted if job.startswith("BACKFILL_PROTEIN_PROPERTIES")] == [
+        "BACKFILL_PROTEIN_PROPERTIES (family)"
+    ]
+    assert "ZOOGLE_ANALYSIS (family)" in submitted
+    assert not any(job.startswith(("MAFFT_TIER1 ", "TREES ")) for job in submitted)
+    assert {path: (path.stat().st_mtime_ns, path.read_bytes()) for path in files} == original
+    assert (props / "family-counts/family.tsv").read_text().splitlines()[1] == "8\t8"
+    assert not (props / "family-counts/rejected.tsv").exists()
+    assert (results / "zoogle/protein-dist-mats/family_protein_dists.tsv").stat().st_size
+
+    tables = {p: p.read_bytes() for p in props.rglob("*") if p.is_file()}
+    assert len(tables) == 6
+    summary, = props.rglob("family_summary_statistics.csv")
+    with summary.open() as handle:
+        assert {row["id"] for row in csv.DictReader(handle)} == {f"{species}_p" for species in "ABCDEFGH"}
+    # An existing empty table must also be regenerated even if every file name exists.
+    (props / "family-counts/family.tsv").write_bytes(b"")
+    assert "BACKFILL_PROTEIN_PROPERTIES (family)" in relaunch()
+    assert {p: p.read_bytes() for p in tables} == tables
+    assert "BACKFILL_PROTEIN_PROPERTIES (family)" not in relaunch()

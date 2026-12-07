@@ -15,7 +15,9 @@ workflow {
         INFER_GENE_TREES.out.reconciliation_qc, INFER_GENE_TREES.out.map_link, INFER_GENE_TREES.out.cleaned_msas)
     RECONCILIATION_SUMMARIES(TREERECS_RECONCILIATION.out.duplication_count, TREERECS_RECONCILIATION.out.loss_count,
         TREERECS_RECONCILIATION.out.speciation_count)
-    ZOOGLE(INFER_GENE_TREES.out.property_tables, INFER_GENE_TREES.out.cleaned_msas,
-        TREERECS_RECONCILIATION.out.trees, INFER_GENE_TREES.out.reconciliation_qc, species, Channel.empty(),
-        Channel.value('none'), TREERECS_RECONCILIATION.out.orthologs, TREERECS_RECONCILIATION.out.paralogs, Channel.empty())
+    if (params.zoogle) {
+        ZOOGLE(INFER_GENE_TREES.out.property_tables, INFER_GENE_TREES.out.cleaned_msas,
+            TREERECS_RECONCILIATION.out.trees, INFER_GENE_TREES.out.reconciliation_qc, species, Channel.empty(),
+            Channel.value('none'), TREERECS_RECONCILIATION.out.orthologs, TREERECS_RECONCILIATION.out.paralogs, Channel.empty())
+    }
 }

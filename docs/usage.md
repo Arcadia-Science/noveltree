@@ -347,7 +347,9 @@ When applying NovelTree to the dataset used in [the associated pub](https://doi.
 
 ## Family tasks and resumption
 
-Start a fresh `--outdir` when upgrading to the consolidated family tasks or changing inputs or alignment settings. For an unchanged run, `-resume` with the original launch and work directories also reuses Nextflow’s task cache. A plain launch into the same results directory reuses each completed family’s alignment, species map, trimming result and requested protein properties, including previous FAMSA fallbacks and trimming QC exclusions. An incomplete family can run again if tree inference has yet to produce a tree for it. If its alignment outputs are incomplete and a stored tree exists, NovelTree names the affected family and stops so you can restore its files or use a fresh directory.
+Start a fresh `--outdir` when upgrading to the consolidated family tasks or changing inputs or alignment settings. For an unchanged run, use `-resume` when the original launch and work directories are available. **If the work directory was deleted, omit `-resume` and point `--outdir` at the existing results.** A plain launch reuses published alignments, species maps, trimming results and gene trees, including previous FAMSA fallbacks and trimming QC exclusions. A family with incomplete alignment outputs can rerun if it has no stored tree. If it already has a tree, NovelTree names the family and stops so you can restore its files or use a fresh directory.
+
+To add Zoogle to an existing run, relaunch with `--zoogle`, the same `--outdir` and no `-resume`. NovelTree reuses complete property tables and computes missing properties from the original protein FASTA for sequences retained in the saved alignment. Families excluded by trimming QC stay excluded.
 
 Alignment, trimming and protein properties share one worker under `auto`, `adaptive` and `nt-magus-emma`. Explicit single-aligner routes retain the standalone trimmer and properties tasks. Property calculations use the original residues of proteins retained by alignment QC. If a trimming or properties subprocess is killed, the primary alignment worker retries once. Persistent postprocessing errors stop the workflow. Custom worker images supplied through `--family_alignment_container` (MAFFT/FAMSA) or `--nt_magus_emma_container` must include the requested trimmer and, for Zoogle, the protein-property dependencies.
 
@@ -622,7 +624,7 @@ Treerecs emits the three profile rows when converting a family’s reconciliatio
 
 #### 16. [`PROTEIN_PROPERTIES`](../modules/local/protein_properties.nf) _(zoogle mode only)_:
 
-- Calculates amino acid composition and physicochemical properties for all gene families
+- Computes properties for proteins retained after alignment QC. The default alignment worker does this during a fresh Zoogle run. The standalone task also runs for explicit single-aligner routes and when adding missing properties to a completed alignment.
 - Computes 20 amino acid frequencies and properties (molecular weight, aromaticity, GRAVY, isoelectric point, etc.)
 - No parameters required
 
