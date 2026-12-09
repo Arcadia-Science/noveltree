@@ -27,6 +27,7 @@ on:
       - 'modules/local/preprocess_proteome.nf'
       - 'tests/test_preprocessing_container.py'
       - 'bin/prepare_emma_alignment.py'
+      - 'conf/awsbatch.config'
       - 'conf/modules.config'
       - 'modules/nf-core-modified/diamond_blastp.nf'
       - 'modules/local/bundle_blast_results.nf'
