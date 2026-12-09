@@ -36,8 +36,9 @@ def test_default_zoogle_family_uses_five_jobs(tmp_path, family_args):
     cleaned, = (results / "alignments/trimmed").glob("*.fa")
     records = cleaned.read_text().split(">")[1:]
     width = len("".join(records[0].splitlines()[1:]))
-    sizes, = (tmp_path / "work").glob("*/*/alignment_dimensions.tsv")
-    assert sizes.read_text().split() == [str(len(records)), str(width)]
+    for filename in ("alignment_dimensions.tsv", "tree_input_dimensions.tsv"):
+        sizes, = (tmp_path / "work").glob(f"*/*/{filename}")
+        assert sizes.read_text().split() == [str(len(records)), str(width)]
     resumed = invoke(tmp_path, "family_jobs.nf", results, [*args[:-2], "-resume"])
     assert "Submitted process" not in resumed
 
