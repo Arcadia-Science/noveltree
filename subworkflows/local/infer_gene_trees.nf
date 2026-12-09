@@ -108,6 +108,32 @@ def storedFamilyProperties(root, family, storedSize) {
     tables.every { storedSize(it) > 0 } ? tuple(stats, counts) : null
 }
 
+// Published alignments from a plain relaunch and explicit single-aligner jobs
+// have no in-memory dimensions. Read the small tip map and just the first FASTA record.
+def alignmentDimensions(alignment, mapping) {
+    def proteins = mapping.withReader { reader ->
+        long count = 0
+        reader.eachLine { if (it.trim()) count++ }
+        count
+    }
+    def columns = alignment.withReader { reader ->
+        long width = 0
+        boolean first = false
+        String line
+        while ((line = reader.readLine()) != null) {
+            if (line.startsWith('>')) {
+                if (first) break
+                first = true
+            } else if (first) {
+                width += line.trim().size()
+            }
+        }
+        width
+    }
+    if (proteins < 1 || columns < 1) throw new IllegalStateException("Empty alignment or species map for ${alignment.name}")
+    [proteins, columns]
+}
+
 // Reuse a previously successful search only when all products for this metric exist.
 def storedTree(outdir, meta, aln, method, metric) {
     def dir = file("${outdir}/gene_family_trees")
@@ -195,6 +221,10 @@ workflow INFER_GENE_TREES {
         }
         all_msas = all_msas.mix(routed_alignments.cached.map { meta, saved, fallback -> tuple(meta, saved.msa) })
         all_map_links = all_map_links.mix(routed_alignments.cached.map { meta, saved, fallback -> tuple(meta, saved.mapping) })
+        alignment_sizes = MAFFT_TIER1.out.dimensions.mix(NT_MAGUS_EMMA.out.dimensions,
+            FAMSA_TIER3.out.dimensions, FAMSA_FALLBACK.out.dimensions)
+            .map { meta, size -> tuple(meta, size.tokenize().collect { it as long }) }
+            .mix(routed_alignments.cached.map { meta, saved, fallback -> tuple(meta, []) })
         if (params.zoogle) {
             routed_alignments.cached.filter { meta, saved, fallback -> storedSize(saved.msa) > 0 }
                 .branch { meta, saved, fallback ->
@@ -224,6 +254,7 @@ workflow INFER_GENE_TREES {
             map_link = all_map_links
             cleaned_msas = all_msas
         }
+        alignment_sizes = cleaned_msas.map { meta, aln -> tuple(meta, []) }
         if (params.zoogle) {
             PROTEIN_PROPERTIES(fas.map { meta, fasta, mapping -> tuple(meta, fasta) }.join(cleaned_msas))
             ch_property_tables = PROTEIN_PROPERTIES.out.summary_stats
@@ -248,7 +279,12 @@ workflow INFER_GENE_TREES {
             cached: !workflow.resume && storedTree(params.outdir, meta, aln, "iqt", params.treerecs_support) != null
             needs_iqtree: true
         }.set { routed }
-        TREES(routed.needs_iqtree.join(map_link).map { meta, aln, mapping -> tuple(meta, aln, mapping, []) }, params.tree_model)
+        search_inputs = routed.needs_iqtree.join(map_link).join(alignment_sizes).map { meta, aln, mapping, size ->
+            def fast = params.tree_search != 'full' && !(params.tree_search == 'adaptive' && meta.n_seq <= 200)
+            def dimensions = fast ? (size ?: alignmentDimensions(aln, mapping)) : []
+            tuple(meta, aln, mapping, [], dimensions)
+        }
+        TREES(search_inputs, params.tree_model)
         ft_trees = FASTTREE_TIER2.out.phylogeny
 
         if (params.iqtree_fasttree_fallback) {
@@ -275,7 +311,7 @@ workflow INFER_GENE_TREES {
         fit: true
     }.set { fixed }
     SUPPORT_FASTTREE(fixed.fit.join(map_link)
-        .map { meta, tree, aln, mapping -> tuple(meta, aln, mapping, tree) }, params.tree_model)
+        .map { meta, tree, aln, mapping -> tuple(meta, aln, mapping, tree, []) }, params.tree_model)
     cached = fixed.cached.map { meta, tree, aln -> storedTree(params.outdir, meta, aln, "ft", params.treerecs_support) }
     if (params.tree_method == 'iqtree') {
         cached = cached.mix(routed.cached.map { meta, aln -> storedTree(params.outdir, meta, aln, 'iqt', params.treerecs_support) })

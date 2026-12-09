@@ -26,6 +26,7 @@ process ALIGN_FAMILY {
 
     output:
     tuple val(meta), path("alignments/original/${prefix}_${method}.fa"), emit: msas
+    tuple val(meta), env(ALIGNMENT_DIMENSIONS), emit: dimensions
     tuple val(meta), path("alignments/original/species_protein_maps/${prefix}_map.link"), emit: original_map
     tuple val(meta), path("alignments/trimmed/${prefix}_${method}_${params.msa_trimmer}.fa"), optional: true, emit: trimmed
     tuple val(meta), path("alignments/trimmed/species_protein_maps/${prefix}_${method}_map.link"), optional: true, emit: trimmed_map
@@ -46,5 +47,7 @@ process ALIGN_FAMILY {
     """
     align_family.sh '${method}' '${meta.og}' '${fasta}' '${mapping}' ${task.cpus} \\
         '${params.msa_trimmer}' ${params.min_ungapped_length} ${params.min_num_seq_per_og} ${params.min_num_spp_per_og} ${params.zoogle ?: false} ${args}
+    read -r ALIGNMENT_DIMENSIONS < alignment_dimensions.tsv
+    export ALIGNMENT_DIMENSIONS
     """
 }

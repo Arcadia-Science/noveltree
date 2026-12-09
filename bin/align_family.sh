@@ -67,7 +67,7 @@ if [[ $trimmer != none ]]; then
     filtered_map="species_protein_maps/${stem}_map.link"
     if [[ -s $cleaned ]]; then
         subset_gene_species_map.py --mapping "$mapping" --fasta "$cleaned" --output "$filtered_map"
-        n=$(grep -c '^>' "$cleaned" || true)
+        n=$(wc -l < "$filtered_map")
         species=$(cut -f2 "$filtered_map" | sort -u | wc -l)
     else
         n=0 species=0
@@ -75,9 +75,15 @@ if [[ $trimmer != none ]]; then
     if (( n < min_proteins || species < min_species )); then
         : > "$cleaned"
         : > "$filtered_map"
+        echo '0 0' > "$work/alignment_dimensions.tsv"
         exit 0
     fi
+else
+    n=$(awk 'NF {n++} END {print n+0}' "$mapping")
 fi
+# Aligned sequences may be wrapped. Count every column in the first record.
+width=$(awk '/^>/ {if (seen++) exit; next} {sub(/\r$/, ""); w+=length} END {print w+0}' "$cleaned")
+printf '%d %d\n' "$n" "$width" > "$work/alignment_dimensions.tsv"
 if [[ $properties == true ]]; then
     cd "$work"
     mkdir protein_properties

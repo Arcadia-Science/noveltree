@@ -279,6 +279,18 @@ Alternatively, you can use the test dataset provided by Arcadia Science [here](h
 | `outgroups` | — | Comma-separated species IDs defining an outgroup split on the inferred species tree |
 | `iqtree_fasttree_fallback` | `true` | Automatically fall back to FastTree for IQ-TREE failures |
 
+IQ-TREE fast searches use a fixed thread count based on the proteins retained in the alignment supplied to IQ-TREE.
+
+| Retained proteins | Threads |
+|---:|---:|
+| Up to 500 | 1 |
+| 501–1,000 | 2 |
+| 1,001–2,000 | 4 |
+| 2,001–10,000 | 8 |
+| Above 10,000 | 12 |
+
+For a fast search with `N` retained proteins and `W` aligned columns, the initial memory request in GiB is `max(2, ceil(1 + (896 × N × W + 32 × N²) / 2³⁰))`. The column count includes gaps. Full searches and IQ-TREE support calculations on fixed FastTree topologies use automatic thread selection with up to 12 CPUs. The workflow-wide `--max_cpus` and `--max_memory` caps apply.
+
 ### Time Calibration (Zoogle Mode)
 
 | Parameter | Default | Description |

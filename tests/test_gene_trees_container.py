@@ -1,5 +1,7 @@
 """Test the tree stage with existing family alignments and real container binaries."""
+import csv
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -10,6 +12,36 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "bin"))
 from prepare_reconciliation_tree import leaf_labels, parse_newick, walk
 
 pytestmark = CONTAINER_TESTS
+
+
+def test_fast_scheduling_uses_retained_dimensions(tmp_path):
+    cases = tmp_path / 'cases.tsv'
+    tier = {500: 1, 501: 2, 1000: 2, 1001: 4, 2000: 4, 2001: 8, 10000: 8, 10001: 12, 20000: 12}
+    shapes = [(n, 100) for n in tier] + [(2000, 8000), (20000, 8000)]
+    cases.write_text('family\tproteins\tcolumns\n' + ''.join(f'{n}x{w}\t{n}\t{w}\n' for n, w in shapes))
+    for fixture in ('input.fa', 'map.tsv'):
+        (tmp_path / fixture).touch()
+    config = tmp_path / 'resources.config'
+    # Inspect actual Nextflow requests without launching a large inference.
+    config.write_text("""
+        params.max_cpus = 16
+        params.max_memory = '140 GB'
+        executor.cpus = 32
+        executor.memory = '400 GB'
+        trace.fields = 'tag,cpus,memory,exit'
+        trace.raw = true
+        process.beforeScript = 'exit 42'
+        process.errorStrategy = 'ignore'
+    """)
+    trace = tmp_path / 'trace.tsv'
+    subprocess.run(['nextflow', 'run', str(INTEGRATION / 'iqtree_resources.nf'), '-c', str(config),
+                    '--cases', str(cases), '--outdir', str(tmp_path / 'results'), '-with-trace', str(trace),
+                    '-ansi-log', 'false'], cwd=tmp_path, check=True, timeout=240)
+    with trace.open() as handle:
+        measured = {r['tag']: (int(r['cpus']), int(r['memory']), int(r['exit'])) for r in csv.DictReader(handle, delimiter='\t')}
+    for n, w in shapes:
+        gib = min(140, max(2, 1 + (896*n*w + 32*n*n + 2**30 - 1) // 2**30))
+        assert measured[f'{n}x{w}'] == (tier[n], gib * 2**30, 42)
 
 
 def internal_splits(newick):
@@ -93,7 +125,11 @@ def test_supported_gene_trees_and_fallback(tmp_path, search):
     scripts = [p.read_text() for p in (tmp_path / 'work').glob('*/*/.command.sh')]
     for family in ('OGbackbone', 'Size201'):
         script, = [s for s in scripts if 'iqtree3 ' in s and f"-s '{family}_famsa.fa'" in s]
-        assert ('--fast' in script) == (search != 'adaptive' or family == 'Size201')
+        fast = search != 'adaptive' or family == 'Size201'
+        assert ('--fast' in script) == fast
+        assert ('-nt 1 -mem' if fast else '-nt AUTO -ntmax 1 -mem') in script
+    scored = [s for s in scripts if 'iqtree3 -te fixed.nwk' in s]
+    assert scored and all('-nt AUTO -ntmax 1 -mem' in s for s in scored)
     assert 'Submitted process' not in invoke(tmp_path, 'alignments.nf', out, args)
 
 

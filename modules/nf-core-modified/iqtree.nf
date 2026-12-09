@@ -1,9 +1,24 @@
+def fastSearchCpus(long proteins) {
+    if (proteins <= 500) return 1
+    if (proteins <= 1000) return 2
+    if (proteins <= 2000) return 4
+    if (proteins <= 10000) return 8
+    return 12
+}
+
 process IQTREE {
     label 'iqtree_likelihood'
     tag "${meta.og}"
 
-    cpus { Math.min( 12, params.max_cpus as int ) }
+    cpus { Math.min(dimensions ? fastSearchCpus(dimensions[0]) : 12, params.max_cpus as int) }
     memory {
+        if (dimensions) {
+            long proteins = dimensions[0]
+            long columns = dimensions[1]
+            long bytes = 896L * proteins * columns + 32L * proteins * proteins
+            long gib = 1L + (Math.ceil(bytes / 1073741824.0d) as long)
+            return [Math.max(2L, gib).GB * task.attempt, params.max_memory as nextflow.util.MemoryUnit].min()
+        }
         def n = (meta?.n_seq ?: 50) as long
         def L = (meta?.max_len ?: 500) as long
         def clv_bytes = n * L * 640L
@@ -19,7 +34,7 @@ process IQTREE {
     publishDir "${params.outdir}/gene_family_trees", mode: params.publish_dir_mode
 
     input:
-    tuple val(meta), path(alignment), path(mapping), path(topology, stageAs: "fixed/*")
+    tuple val(meta), path(alignment), path(mapping), path(topology, stageAs: "fixed/*"), val(dimensions)
     val model
 
     output:
@@ -36,7 +51,8 @@ process IQTREE {
     script:
     cutoff = params.treerecs_support == 'abayes' ? 85 : 80
     def args     = task.ext.args ?: ''
-    def fast = params.tree_search == 'full' || (params.tree_search == 'adaptive' && meta.n_seq <= 200) ? '' : '--fast'
+    def fast = dimensions ? '--fast' : ''
+    def threads = dimensions ? "-nt ${task.cpus}" : "-nt AUTO -ntmax ${task.cpus}"
     // IQ-TREE appends its scores to any existing internal labels.
     def prepare = topology ? "sed -E 's/[)][0-9.eE+-]+:/):/g' '${topology}' > fixed.nwk" : ''
     def search = topology ? '-te fixed.nwk' : fast
@@ -46,7 +62,7 @@ process IQTREE {
     ${prepare}
     iqtree3 ${search} -st AA -keep-ident -alrt 1000 -abayes -seed 20261029 \\
         -s '${alignment}' -m '${model}' \\
-        -nt AUTO -ntmax ${task.cpus} -mem ${task.memory.toMega()}M \\
+        ${threads} -mem ${task.memory.toMega()}M \\
         -pre inferred ${args}
 
     if grep -Fq 'Tree is multifurcating and such test is not applicable' inferred.log; then

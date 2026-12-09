@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A dedicated reconciliation-ready tree layer that preserves original inferred trees while resolving multifurcations and bounding invalid branch lengths for SpeciesRax/GeneRax.
 
 ### Changed
+- IQ-TREE fast gene-tree searches use fixed CPU tiers based on retained protein count and request memory based on the dimensions of the alignment passed to IQ-TREE.
 - Proteome preprocessing requests one CPU and 2 GiB when reference or GFF3-filtered proteins can skip CD-HIT.
 - Treerecs emits per-family profile rows during reconciliation output conversion, eliminating a separate job for each family with a history.
 - Treerecs writes each family’s ortholog, paralog, and HOG tables during reconciliation output conversion, saving a separate Batch job per family with a history.
