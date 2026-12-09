@@ -1,0 +1,33 @@
+name: AWS Batch submission pacing
+on:
+  pull_request:
+    paths:
+      - 'conf/awsbatch-pacing.config'
+      - 'tools/aws-batch-pacing/**'
+      - '.github/workflows/aws-batch-pacing.yml'
+
+jobs:
+  build-and-replay:
+    runs-on: ubuntu-24.04
+    env:
+      NXF_VER: 25.10.4
+    steps:
+      - uses: actions/checkout@v4
+      - run: echo "NXF_PLUGINS_DIR=$RUNNER_TEMP/plugins" >> "$GITHUB_ENV"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: nf-core/setup-nextflow@v2
+        with:
+          version: '25.10.4'
+      - run: |
+          nextflow -version
+          python3 tools/aws-batch-pacing/install.py
+          echo 'workflow { log.info "pacing plugin loaded" }' > "$RUNNER_TEMP/load.nf"
+          nextflow -log "$RUNNER_TEMP/load.log" run "$RUNNER_TEMP/load.nf" -c conf/awsbatch-pacing.config
+          grep -F "Start plugin 'nf-amazon@3.4.4-nt.1'" "$RUNNER_TEMP/load.log"
+          nextflow -c conf/awsbatch-pacing.config config -flat -profile arcadia > "$RUNNER_TEMP/arcadia.config"
+          plugin="$NXF_PLUGINS_DIR/nf-amazon-3.4.4-nt.1"
+          jar="${NXF_HOME:-$HOME/.nextflow}/framework/25.10.4/nextflow-25.10.4-one.jar"
+          java -cp "$jar:$plugin/classes:$plugin/lib/*" groovy.ui.GroovyMain tools/aws-batch-pacing/replay.groovy "$RUNNER_TEMP/arcadia.config"

@@ -1,0 +1,53 @@
+diff --git a/plugins/nf-amazon/src/main/nextflow/cloud/aws/batch/AwsBatchExecutor.groovy b/plugins/nf-amazon/src/main/nextflow/cloud/aws/batch/AwsBatchExecutor.groovy
+index cf8fb3d..73bc027 100644
+--- a/plugins/nf-amazon/src/main/nextflow/cloud/aws/batch/AwsBatchExecutor.groovy
++++ b/plugins/nf-amazon/src/main/nextflow/cloud/aws/batch/AwsBatchExecutor.groovy
+@@ -249,6 +249,20 @@ class AwsBatchExecutor extends Executor implements ExtensionPoint, TaskArrayExec
+                 .withMaxRetries(10)
+                 .withPoolName(name)
+ 
++        if( name == 'AWSBatch-executor' ) {
++            final batch = new AwsConfig(session.config.aws as Map).batch
++            final maxRate = batch.submitMaxRate
++            if( maxRate ) {
++                final ceiling = new RateUnit(maxRate).rate
++                if( opts.limiter.rate > ceiling )
++                    opts.withRateLimit(maxRate)
++                opts.withRampUp(ceiling)
++            }
++            final burstDelay = batch.submitErrorBurstDelay
++            if( burstDelay )
++                opts.withErrorBurstDelay(burstDelay)
++        }
++
+         ThrottlingExecutor.create(opts)
+     }
+ 
+diff --git a/plugins/nf-amazon/src/main/nextflow/cloud/aws/config/AwsBatchConfig.groovy b/plugins/nf-amazon/src/main/nextflow/cloud/aws/config/AwsBatchConfig.groovy
+index b0ed7a9..7b8875e 100644
+--- a/plugins/nf-amazon/src/main/nextflow/cloud/aws/config/AwsBatchConfig.groovy
++++ b/plugins/nf-amazon/src/main/nextflow/cloud/aws/config/AwsBatchConfig.groovy
+@@ -39,6 +39,14 @@ import nextflow.util.Duration
+ @CompileStatic
+ class AwsBatchConfig implements CloudTransferOptions, ConfigScope {
+ 
++    @ConfigOption
++    @Description('Maximum adaptive Batch submission rate, for example 25/1sec. Applies to the submission pool only.')
++    final String submitMaxRate
++
++    @ConfigOption
++    @Description('Minimum interval between submission rate reductions during a burst of retryable Batch errors.')
++    final Duration submitErrorBurstDelay
++
+     public static final int DEFAULT_AWS_MAX_ATTEMPTS = 5
+ 
+     @ConfigOption
+@@ -136,6 +144,8 @@ class AwsBatchConfig implements CloudTransferOptions, ConfigScope {
+     boolean fargateMode
+ 
+     AwsBatchConfig(Map opts) {
++        submitMaxRate = opts.submitMaxRate as String
++        submitErrorBurstDelay = opts.submitErrorBurstDelay as Duration
+         fargateMode = opts.platformType == 'fargate'
+         cliPath = !fargateMode ? parseCliPath(opts.cliPath as String) : null
+         s5cmdPath = fargateMode ? parses5cmdPath(opts.cliPath as String) : null

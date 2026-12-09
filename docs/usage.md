@@ -342,6 +342,17 @@ nextflow run . -profile awsbatch,zoogle \
 
 See the README for [AWS Batch](../README.md#running-on-aws-batch) and [Singularity](../README.md#running-with-singularity) setup instructions.
 
+For large AWS Batch runs on Nextflow 25.10.4, an optional submission profile caps adaptive submissions at 25 per second and permits one rate reduction per 15 seconds of repeated Batch errors. Install the pinned plugin on the Linux head node, then add the config to the usual launch command:
+
+```bash
+export NXF_VER=25.10.4
+nextflow -version
+python3 tools/aws-batch-pacing/install.py
+nextflow run . -profile arcadia -c conf/awsbatch-pacing.config [usual run options]
+```
+
+Use a single Amazon plugin pin in the launch configuration. When using a separate plugin directory, export the same `NXF_PLUGINS_DIR` for installation and launch.
+
 Use `-profile arcadia` for ordinary Arcadia production runs. Use
 `-profile arcadia_large` only when the dataset requires the validated
 On-Demand allocations for monolithic OrthoFinder MCL and SpeciesRax tasks. It
