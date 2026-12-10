@@ -36,10 +36,10 @@ process ALIGN_FAMILY {
     path({ params.msa_trimmer == 'cialign' ? "alignments/trimmed/log_files/*" : [] }), optional: true
     tuple val(meta), path("protein_properties/aa-summary-stats/per-family-summaries/aa-physical-properties/${meta.og}_summary_statistics.csv"),
         path("protein_properties/family-counts/${meta.og}.tsv"), optional: true, emit: summary_stats
-    path "protein_properties/aa-summary-stats/per-family-summaries/aa-physical-property-sds/*", optional: true
-    path "protein_properties/aa-summary-stats/per-family-summaries/aa-physical-property-autocorr/*", optional: true
-    path "protein_properties/aa-summary-stats/per-family-summaries/aa-counts/*", optional: true
-    path "protein_properties/aa-summary-stats/per-family-summaries/aa-proportions/*", optional: true
+    path "protein_properties/aa-summary-stats/per-family-summaries/aa-physical-property-sds/${meta.og}_summary_statistics_sd.csv", optional: true
+    path "protein_properties/aa-summary-stats/per-family-summaries/aa-physical-property-autocorr/${meta.og}_summary_statistics_autocorr.csv", optional: true
+    path "protein_properties/aa-summary-stats/per-family-summaries/aa-counts/${meta.og}_aa_composition_counts.csv", optional: true
+    path "protein_properties/aa-summary-stats/per-family-summaries/aa-proportions/${meta.og}_aa_composition_percentages.csv", optional: true
 
     script:
     prefix = fasta.baseName
