@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A dedicated reconciliation-ready tree layer that preserves original inferred trees while resolving multifurcations and bounding invalid branch lengths for SpeciesRax/GeneRax.
 
 ### Changed
+- Treerecs transfers each family’s reconciliation and orthology output directories in bulk on AWS Batch. Downstream analyses receive the individual files.
 - AWS Batch reconciliation workers allow five seconds for instance metadata to respond when obtaining credentials for S3 transfers.
 - IQ-TREE fast gene-tree searches use fixed CPU tiers based on retained protein count and request memory based on the dimensions of the alignment passed to IQ-TREE.
 - Proteome preprocessing requests one CPU and 2 GiB when reference or GFF3-filtered proteins can skip CD-HIT.
