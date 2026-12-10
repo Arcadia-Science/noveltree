@@ -30,10 +30,10 @@ process ALIGN_FAMILY {
     tuple val(meta), path("alignments/original/species_protein_maps/${prefix}_map.link"), emit: original_map
     tuple val(meta), path("alignments/trimmed/${prefix}_${method}_${params.msa_trimmer}.fa"), optional: true, emit: trimmed
     tuple val(meta), path("alignments/trimmed/species_protein_maps/${prefix}_${method}_map.link"), optional: true, emit: trimmed_map
-    path "alignments/original/${prefix}_emma.json", optional: true
-    path "alignments/original/${prefix}_emma_full.fa.gz", optional: true
-    path "alignments/trimmed/removed_sites/*", optional: true
-    path "alignments/trimmed/log_files/*", optional: true
+    path({ method == 'emma' ? "alignments/original/${prefix}_emma.json" : [] }), optional: true
+    path({ method == 'emma' ? "alignments/original/${prefix}_emma_full.fa.gz" : [] }), optional: true
+    path({ params.msa_trimmer == 'cialign' ? "alignments/trimmed/removed_sites/*" : [] }), optional: true
+    path({ params.msa_trimmer == 'cialign' ? "alignments/trimmed/log_files/*" : [] }), optional: true
     tuple val(meta), path("protein_properties/aa-summary-stats/per-family-summaries/aa-physical-properties/${meta.og}_summary_statistics.csv"),
         path("protein_properties/family-counts/${meta.og}.tsv"), optional: true, emit: summary_stats
     path "protein_properties/aa-summary-stats/per-family-summaries/aa-physical-property-sds/*", optional: true

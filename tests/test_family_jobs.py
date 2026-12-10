@@ -53,6 +53,11 @@ def test_default_zoogle_family_uses_five_jobs(tmp_path, family_args):
     assert any("ZOOGLE_ANALYSIS (family)" in line for line in submitted)
     assert distances.stat().st_size
 
+    # A stored tree must not mask a truncated alignment on a fresh launch.
+    cleaned.write_bytes(b"")
+    with pytest.raises(AssertionError, match="Incomplete alignment outputs for family"):
+        invoke(fresh, "family_jobs.nf", results, args[:-2])
+
     filtered = tmp_path / "filtered"
     rejected = invoke(tmp_path, "family_jobs.nf", filtered, [*args[:-2], "--min_ungapped_length", "5000"])
     assert "MAFFT_TIER1 (family)" in rejected

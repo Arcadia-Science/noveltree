@@ -34,7 +34,14 @@ def test_alignment_tracks(tmp_path, trimmer):
         assert sorted(x for x in aligned if x.startswith('>')) == sorted(x for x in expected if x.startswith('>'))
         assert (original / f'species_protein_maps/{family}_map.link').read_bytes() == (fixtures / f'{family}.map.link').read_bytes()
         assert (out / f'gene_family_trees/reconciliation_ready/{family}_reconciliation_ready.newick').stat().st_size
-    assert not json.loads((original / 'OGquery_emma.json').read_text())['prefilter']['enabled']
+    query_report = json.loads((original / 'OGquery_emma.json').read_text())
+    assert not query_report['prefilter']['enabled']
+    if query_report['insertion_only_columns'] > 0:
+        assert (original / 'OGquery_emma_full.fa.gz').stat().st_size
+    if trimmer == 'cialign':
+        for family in ('OGbackbone_emma', 'OGsmallfallback_famsa'):
+            assert (out / f'alignments/trimmed/removed_sites/{family}_removed.txt').is_file()
+            assert (out / f'alignments/trimmed/log_files/{family}_log.txt').is_file()
     report = (out / 'alignments/famsa_fallbacks.tsv').read_text().splitlines()
     assert report[0] == 'family\tprimary_aligner\treason'
     events = []

@@ -135,7 +135,7 @@ def alignmentDimensions(alignment, mapping) {
 }
 
 // Reuse a previously successful search only when all products for this metric exist.
-def storedTree(outdir, meta, aln, method, metric) {
+def storedTree(outdir, meta, aln, method, metric, storedSize) {
     def dir = file("${outdir}/gene_family_trees")
     def cutoff = metric == 'abayes' ? 85 : 80
     def prefix = "${aln.baseName}_${method}"
@@ -145,7 +145,7 @@ def storedTree(outdir, meta, aln, method, metric) {
     def ready = prep.resolve("${meta.og}_reconciliation_ready.newick")
     def supports = prep.resolve("${meta.og}_treerecs_${metric}_t${cutoff}.newick")
     def qc = prep.resolve("${meta.og}_reconciliation_qc.tsv")
-    [raw, report, ready, supports, qc].every { it.exists() } ? tuple(meta, raw, ready, supports, cutoff, qc) : null
+    [raw, report, ready, supports, qc].every { storedSize(it) >= 0 } ? tuple(meta, raw, ready, supports, cutoff, qc) : null
 }
 
 workflow INFER_GENE_TREES {
@@ -153,12 +153,12 @@ workflow INFER_GENE_TREES {
     fas
 
     main:
+    def storedSize = alignmentFileSizes()
 
     if (params.aligner in ['auto','adaptive','nt-magus-emma']) {
         def root = file(params.outdir)
         def priorAlignments = root.resolve('alignments').exists()
         def checkPublished = !workflow.resume && (priorAlignments || root.resolve('gene_family_trees/original').exists())
-        def storedSize = alignmentFileSizes()
         fas.branch { meta, fasta, mapping ->
             def small = params.aligner != 'nt-magus-emma' && meta.n_seq <= params.align_tier1_max
             def large = params.aligner == 'adaptive' && !small && meta.n_seq > params.align_tier2_max
@@ -219,14 +219,14 @@ workflow INFER_GENE_TREES {
             all_map_links = MAFFT_TIER1.out.trimmed_map.mix(NT_MAGUS_EMMA.out.trimmed_map,
                 FAMSA_TIER3.out.trimmed_map, FAMSA_FALLBACK.out.trimmed_map)
         }
-        all_msas = all_msas.mix(routed_alignments.cached.map { meta, saved, fallback -> tuple(meta, saved.msa) })
-        all_map_links = all_map_links.mix(routed_alignments.cached.map { meta, saved, fallback -> tuple(meta, saved.mapping) })
+        // storedFamilyAlignment checked both published file sizes and their QC status.
+        saved_alignments = routed_alignments.cached.filter { meta, saved, fallback -> storedSize(saved.msa) > 0 }
         alignment_sizes = MAFFT_TIER1.out.dimensions.mix(NT_MAGUS_EMMA.out.dimensions,
             FAMSA_TIER3.out.dimensions, FAMSA_FALLBACK.out.dimensions)
             .map { meta, size -> tuple(meta, size.tokenize().collect { it as long }) }
             .mix(routed_alignments.cached.map { meta, saved, fallback -> tuple(meta, []) })
         if (params.zoogle) {
-            routed_alignments.cached.filter { meta, saved, fallback -> storedSize(saved.msa) > 0 }
+            saved_alignments
                 .branch { meta, saved, fallback ->
                     def tables = storedFamilyProperties(root, meta.og, storedSize)
                     ready: tables != null
@@ -238,7 +238,9 @@ workflow INFER_GENE_TREES {
             ch_property_tables = ch_property_tables.mix(cached_properties.ready, BACKFILL_PROTEIN_PROPERTIES.out.summary_stats)
         }
         cleaned_msas = all_msas.filter { meta, msa -> msa.size() > 0 }
+            .mix(saved_alignments.map { meta, saved, fallback -> tuple(meta, saved.msa) })
         map_link = all_map_links.filter { meta, mapping -> mapping.size() > 0 }
+            .mix(saved_alignments.map { meta, saved, fallback -> tuple(meta, saved.mapping) })
     } else {
         fallback_rows = Channel.empty()
         ch_property_tables = Channel.empty()
@@ -275,8 +277,8 @@ workflow INFER_GENE_TREES {
         // Previously selected FastTree results can also be reused without a rerun.
         def store = "${params.outdir}/gene_family_trees/original"
         tree_tiered.iqtree.branch { meta, aln ->
-            has_ft: params.iqtree_fasttree_fallback && file("${store}/fasttree_native/${aln.baseName}_ft.newick").exists()
-            cached: !workflow.resume && storedTree(params.outdir, meta, aln, "iqt", params.treerecs_support) != null
+            has_ft: params.iqtree_fasttree_fallback && storedSize(file("${store}/fasttree_native/${aln.baseName}_ft.newick")) >= 0
+            cached: !workflow.resume && storedTree(params.outdir, meta, aln, "iqt", params.treerecs_support, storedSize) != null
             needs_iqtree: true
         }.set { routed }
         search_inputs = routed.needs_iqtree.join(map_link).join(alignment_sizes).map { meta, aln, mapping, size ->
@@ -307,14 +309,14 @@ workflow INFER_GENE_TREES {
     }
 
     ft_trees.join(cleaned_msas).branch { meta, tree, aln ->
-        cached: !workflow.resume && storedTree(params.outdir, meta, aln, "ft", params.treerecs_support) != null
+        cached: !workflow.resume && storedTree(params.outdir, meta, aln, "ft", params.treerecs_support, storedSize) != null
         fit: true
     }.set { fixed }
     SUPPORT_FASTTREE(fixed.fit.join(map_link)
         .map { meta, tree, aln, mapping -> tuple(meta, aln, mapping, tree, []) }, params.tree_model)
-    cached = fixed.cached.map { meta, tree, aln -> storedTree(params.outdir, meta, aln, "ft", params.treerecs_support) }
+    cached = fixed.cached.map { meta, tree, aln -> storedTree(params.outdir, meta, aln, "ft", params.treerecs_support, storedSize) }
     if (params.tree_method == 'iqtree') {
-        cached = cached.mix(routed.cached.map { meta, aln -> storedTree(params.outdir, meta, aln, 'iqt', params.treerecs_support) })
+        cached = cached.mix(routed.cached.map { meta, aln -> storedTree(params.outdir, meta, aln, 'iqt', params.treerecs_support, storedSize) })
         raw_phylogeny = TREES.out.phylogeny.mix(SUPPORT_FASTTREE.out.phylogeny)
         ready = TREES.out.tree.mix(SUPPORT_FASTTREE.out.tree)
         supported = TREES.out.treerecs.mix(SUPPORT_FASTTREE.out.treerecs)

@@ -74,9 +74,10 @@ workflow INFER_ORTHOGROUPS {
             def directories = [species_tree: 'species_tree_og_fas', gene_tree: 'gene_tree_og_fas']
             def entries = [:].withDefault { dir ->
                 def path = root.resolve(dir)
-                if (!path.exists()) return [] as Set
+                if (!path.exists()) return [:]
                 java.nio.file.Files.newDirectoryStream(path).withCloseable { files ->
-                    files.collect { it.name } as Set
+                    // The S3 paths from a listing carry the metadata used to hash task inputs.
+                    files.collectEntries { [(it.name): it] }
                 }
             }
             manifest.splitCsv(header: true, sep: '\t').collect { row ->
@@ -85,11 +86,13 @@ workflow INFER_ORTHOGROUPS {
                 if (!dir) throw new IllegalArgumentException("Unknown family set for ${og}: ${row.family_set}")
                 def fasta = "${og}.fa".toString()
                 def mapping = "${og}_map.link".toString()
-                if (!entries[dir].contains(fasta) || !entries.family_maps.contains(mapping)) {
+                def sequenceFile = entries[dir][fasta]
+                def mapFile = entries.family_maps[mapping]
+                if (!sequenceFile || !mapFile) {
                     throw new IllegalStateException("Incomplete OrthoFinder output for ${og} under ${root}. Restore the missing file or move orthofinder/mcl aside and resume to rebuild from the DIAMOND bundles.")
                 }
                 def meta = [og: og, n_seq: row.n_seq as int, max_len: row.max_len as int, n_species: row.n_species as int]
-                tuple(row.family_set, meta, root.resolve(dir).resolve(fasta), root.resolve('family_maps').resolve(mapping))
+                tuple(row.family_set, meta, sequenceFile, mapFile)
             }
         }
         .branch {
