@@ -58,6 +58,7 @@ def exercise_products(tmp_path, model, extra_args=()):
     assert {r["og"] for r in orthologs + paralogs} == {"OG1"}
     assert (orthology / "OG1/OG1_hog_membership.tsv").stat().st_size > 0
     assert (orthology / "spp_tree_node_lookup.tsv").is_file()
+    assert legacy.read_text() == "gene1\tgene2\tog\nstale\tentry\tOG1\n"
     assert not (family.parent / "orthology").exists()
     assert not (results / "reconciliations/generax_per_species").exists()
     return log
@@ -85,3 +86,42 @@ def test_reconciliation_worker_failure(tmp_path, program, signal):
             exercise_products(tmp_path, "LG", ["-c", str(cfg)])
         assert not (tmp_path / "results/reconciliations/treerecs/OG1").exists()
         assert not list((tmp_path / "results/orthology/OG1").glob("*.gz"))
+
+
+@CONTAINER_TESTS
+def test_reconciliation_without_history(tmp_path):
+    prepare_inputs(tmp_path)
+    # Reproduce Treerecs' species-tree-only XML response.
+    stub = tmp_path / "treerecs"
+    stub.write_text("""#!/bin/sh
+mkdir -p native
+cat > native/species.xml <<'XML'
+<recPhylo><spTree><phylogeny><clade><name>root</name>
+<clade><name>ab</name><clade><name>A</name></clade><clade><name>B</name></clade></clade>
+<clade><name>cd</name><clade><name>C</name></clade><clade><name>D</name></clade></clade>
+</clade></phylogeny></spTree></recPhylo>
+XML
+""")
+    stub.chmod(0o755)
+    cfg = tmp_path / "no-history.config"
+    cfg.write_text(f"process {{ withName: 'RECONCILE_FAMILY' {{ containerOptions = '-v {stub}:/usr/local/bin/treerecs:ro' }} }}\n")
+    args = ["--inputs", str(tmp_path), "--tree_model", "LG", "-c", str(cfg)]
+    results = tmp_path / "results"
+    for extra in ([], ["-resume"]):
+        log = invoke(tmp_path, "treerecs.nf", results, args + extra)
+        assert "Pair tables ready" not in log
+        if extra:
+            assert "Submitted process" not in log
+        root = results / "reconciliations/treerecs"
+        assert sorted(p.name for p in (root / "OG1").iterdir()) == ["OG1_manifest.tsv", "OG1_reconciliation.tsv"]
+        with (root / "family_manifest.tsv").open() as handle:
+            row, = csv.DictReader(handle, delimiter="\t")
+        assert row["status"] == "no_reconciliation" and not row["gene_tree"]
+        assert not (results / "orthology/OG1").exists()
+        assert not (results / "gene_family_trees/reconciled/OG1_reconciled_gft.newick").exists()
+
+    manifest, = (tmp_path / "work").glob("*/*/OG1/OG1_manifest.tsv")
+    manifest.unlink()
+    log = invoke(tmp_path, "treerecs.nf", results, args + ["-resume"])
+    assert "Submitted process > TREERECS_RECONCILIATION:RECONCILE_FAMILY (OG1)" in log
+    assert "Submitted process > TREERECS_RECONCILIATION:LABEL_SPECIES_TREE" not in log

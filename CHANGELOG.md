@@ -16,6 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - The Treerecs family manifest and the three phylogenetic profile tables now sort rows by family filename, avoiding repeated S3 metadata lookups during sorting.
 - Family alignment and tree recovery reuse S3 directory listings and skip checks for outputs specific to other alignment or trimming methods.
+- Treerecs transfers each family’s reconciliation and orthology output directories in bulk on AWS Batch. Downstream analyses receive the individual files.
+- AWS Batch reconciliation workers allow five seconds for instance metadata to respond when obtaining credentials for S3 transfers.
 - IQ-TREE fast gene-tree searches use fixed CPU tiers based on retained protein count and request memory based on the dimensions of the alignment passed to IQ-TREE.
 - Proteome preprocessing requests one CPU and 2 GiB when reference or GFF3-filtered proteins can skip CD-HIT.
 - Treerecs emits per-family profile rows during reconciliation output conversion, eliminating a separate job for each family with a history.

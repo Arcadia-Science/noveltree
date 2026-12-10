@@ -21,19 +21,34 @@ workflow TREERECS_RECONCILIATION {
         .join(alignments, failOnMismatch: true, failOnDuplicate: true)
         .combine(species)
     RECONCILE_FAMILY(inputs)
+    products = RECONCILE_FAMILY.out.family_files.flatMap { meta, files ->
+        files.collect { tuple(meta, it) }
+    }.branch { meta, product ->
+        counts:         product.name == "${meta.og}_eventCounts.txt"
+        species_counts: product.name == "${meta.og}_speciesEventCounts.txt"
+        coverage:       product.name == "${meta.og}_perSpeciesCoverage.txt"
+        nhx:            product.name == "${meta.og}_reconciliated.nhx"
+        trees:          product.name == "${meta.og}_reconciled_gft.newick"
+    }
     RECONCILE_FAMILY.out.manifest
         .collectFile(name: 'family_manifest.tsv', storeDir: "${params.outdir}/reconciliations/treerecs", keepHeader: true, sort: { path -> path.name })
+    pairs = RECONCILE_FAMILY.out.pair_files.flatMap { meta, files ->
+        files.collect { tuple(meta, it) }
+    }.branch { meta, product ->
+        orthologs: product.name == "${meta.og}_orthologs.tsv.gz"
+        paralogs:  product.name == "${meta.og}_paralogs.tsv.gz"
+    }
 
     emit:
     duplication_count = RECONCILE_FAMILY.out.duplication_count
     loss_count = RECONCILE_FAMILY.out.loss_count
     speciation_count = RECONCILE_FAMILY.out.speciation_count
-    orthologs = RECONCILE_FAMILY.out.orthologs
-    paralogs = RECONCILE_FAMILY.out.paralogs
-    counts = RECONCILE_FAMILY.out.totals
-    species_counts = RECONCILE_FAMILY.out.species_counts
-    coverage = RECONCILE_FAMILY.out.coverage
-    nhx = RECONCILE_FAMILY.out.nhx
-    trees = RECONCILE_FAMILY.out.trees
+    orthologs = pairs.orthologs
+    paralogs = pairs.paralogs
+    counts = products.counts
+    species_counts = products.species_counts
+    coverage = products.coverage
+    nhx = products.nhx
+    trees = products.trees
     labeled_species = species
 }

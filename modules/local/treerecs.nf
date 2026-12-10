@@ -42,24 +42,16 @@ process RECONCILE_FAMILY {
     input:
     tuple val(meta), path(support), val(cutoff), path(mapping), val(retained), path(alignment), path(species)
     output:
-    tuple val(meta), path("${meta.og}/${meta.og}_observed.newick"), optional: true, emit: observed
-    tuple val(meta), path("${meta.og}/${meta.og}_reconciliated.nhx"), optional: true, emit: nhx
-    tuple val(meta), path("${meta.og}/${meta.og}_reconciliated.xml"), optional: true, emit: xml
-    tuple val(meta), path("${meta.og}/_intermediate/${meta.og}_speciesEventCounts.txt"), optional: true, emit: species_counts
-    tuple val(meta), path("${meta.og}/_intermediate/${meta.og}_perSpeciesCoverage.txt"), optional: true, emit: coverage
-    tuple val(meta), path("${meta.og}/_intermediate/${meta.og}_eventCounts.txt"), optional: true, emit: totals
-    path "${meta.og}/${meta.og}_manifest.tsv", emit: manifest
-    path "${meta.og}/${meta.og}_reconciliation.tsv"
+    // Batch uploads each recursive glob as one directory. Nextflow still collects
+    // and publishes the individual files, including the fitted tree's second destination.
+    tuple val(meta), path("${meta.og}/**", type: 'file', arity: '1..*'), emit: family_files
+    // Both status files are required on resume. These globs share the family upload directory.
+    path "${meta.og}/**_manifest.tsv", maxDepth: 1, type: 'file', arity: '1', emit: manifest
+    path "${meta.og}/**_reconciliation.tsv", maxDepth: 1, type: 'file', arity: '1'
+    tuple val(meta), path("orthology/${meta.og}/**", type: 'file', arity: '0..*'), optional: true, emit: pair_files
     path "${meta.og}_duplication_count.tsv", optional: true, emit: duplication_count
     path "${meta.og}_loss_count.tsv", optional: true, emit: loss_count
     path "${meta.og}_speciation_count.tsv", optional: true, emit: speciation_count
-    tuple val(meta), path("orthology/${meta.og}/${meta.og}_orthologs.tsv.gz"), optional: true, emit: orthologs
-    tuple val(meta), path("orthology/${meta.og}/${meta.og}_paralogs.tsv.gz"), optional: true, emit: paralogs
-    path "orthology/${meta.og}/${meta.og}_hog_membership.tsv", optional: true
-    tuple val(meta), path("${meta.og}/${meta.og}_fitted.nhx"), emit: fitted_nhx, optional: true
-    tuple val(meta), path("${meta.og}/${meta.og}_reconciled_gft.newick"), emit: trees, optional: true
-    tuple val(meta), path("${meta.og}/${meta.og}_refit.tsv"), emit: qc, optional: true
-    path "${meta.og}/${meta.og}_refit.log", optional: true
     script:
     """
     export OMP_NUM_THREADS=${task.cpus} OMP_THREAD_LIMIT=${task.cpus} OMP_DYNAMIC=FALSE
