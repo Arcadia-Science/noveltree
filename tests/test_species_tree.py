@@ -46,6 +46,9 @@ def test_species_tree_to_reconciliation(tmp_path, route):
     results = tmp_path / "results"
     args = ["--inputs", str(tmp_path), "--tree_model", "LG", "--species_tree_method", "astral-pro3",
             "--speciesrax_bundle_size", "8", "--outgroups", "A,B" if route == "outgroup" else "none"]
+    if route == "reference":
+        # S3 transfers enabled with local inputs still use normal Nextflow staging.
+        args.extend(["--species_tree_s3_python", sys.executable])
     if route == "supplied":
         annotated = tmp_path / "dated.nex"
         annotated.write_text(
@@ -59,7 +62,7 @@ def test_species_tree_to_reconciliation(tmp_path, route):
     log = invoke(tmp_path, "species_tree.nf", results, args)
     assert (results / "reconciliations/treerecs/OG0000000/OG0000000_fitted.nhx").is_file()
     if route == "supplied":
-        assert "BUNDLE_SPECIESRAX_INPUTS" not in log and "ASTRAL_PRO3" not in log
+        assert all(name not in log for name in ("BUNDLE_SPECIESRAX_INPUTS", "BUNDLE_S3_SPECIES_TREE_INPUTS", "ASTRAL_PRO3"))
         tree = Phylo.read(results / "species_trees/time_calibrated/time_calibrated_species_tree.newick", "newick")
         assert all(node.comment is None for node in tree.find_clades())
         original = Phylo.read(dated, "newick")

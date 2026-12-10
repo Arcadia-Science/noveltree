@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A dedicated reconciliation-ready tree layer that preserves original inferred trees while resolving multifurcations and bounding invalid branch lengths for SpeciesRax/GeneRax.
 
 ### Changed
+- AWS Batch stages S3 gene trees and species maps in one bounded parallel transfer job for species-tree inference and rooting.
 - The Treerecs family manifest and the three phylogenetic profile tables now sort rows by family filename, avoiding repeated S3 metadata lookups during sorting.
 - Family alignment and tree recovery reuse S3 directory listings and skip checks for outputs specific to other alignment or trimming methods.
 - Treerecs transfers each family’s reconciliation and orthology output directories in bulk on AWS Batch. Downstream analyses receive the individual files.

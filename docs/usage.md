@@ -249,12 +249,15 @@ Alternatively, you can use the test dataset provided by Arcadia Science [here](h
 | `max_copy_num_spp_tree` | `10` | Maximum per-species gene copy number for species tree inference |
 | `species_tree_method` | `astral-pro3` | Infer the topology and substitution lengths from selected gene trees. Use `speciesrax` for MiniNJ and SpeciesRax. |
 | `dated_species_tree` | — | Use a rooted dated Newick or Nexus tree directly for reconciliation and gene-tree dating. |
+| `species_tree_s3_python` | Set by AWS Batch profile | Worker Python executable with botocore for S3 tree and mapping transfers. Set this to the mounted Python path when customizing the Batch CLI installation. |
 | `speciesrax_bundle_size` | `128` | Numeric orthogroup IDs per uncompressed SpeciesRax tree/mapping staging shard |
 | `speciesrax_min_species_occupancy` | `0.50` | Upstream minimum fraction of represented species for species-tree inference |
 | `speciesrax_max_mean_copies` | `4.0` | Upstream maximum mean copies among represented species for species-tree inference |
 | `speciesrax_max_copies_per_species` | `8` | Upstream maximum copies in any one species for species-tree inference |
 | `speciesrax_max_total_leaves_factor` | `4.0` | Upstream maximum family leaves as a multiple of the species count for species-tree inference |
 | `min_protein_length` | `50` | Minimum amino acid sequence length during preprocessing (only when `--preprocess` enabled) |
+
+On AWS Batch, one worker fetches the selected S3 trees and protein-to-species maps through eight connections and writes a portable archive. The driver checks each object's ETag with up to eight simultaneous requests. A resumed run can reuse the archive when all selected paths and ETags match. Local inputs and shards containing a mix of storage providers use normal Nextflow staging. Both paths preserve the per-family files used by ASTRAL-Pro3 and SpeciesRax.
 
 ### Alignment
 
