@@ -22,7 +22,7 @@ workflow TREERECS_RECONCILIATION {
         .combine(species)
     RECONCILE_FAMILY(inputs)
     RECONCILE_FAMILY.out.manifest
-        .collectFile(name: 'family_manifest.tsv', storeDir: "${params.outdir}/reconciliations/treerecs", keepHeader: true)
+        .collectFile(name: 'family_manifest.tsv', storeDir: "${params.outdir}/reconciliations/treerecs", keepHeader: true, sort: { path -> path.name })
 
     emit:
     duplication_count = RECONCILE_FAMILY.out.duplication_count
