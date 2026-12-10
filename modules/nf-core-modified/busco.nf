@@ -6,7 +6,7 @@ process BUSCO {
     label 'process_low_cpu'
 
     conda (params.enable_conda ? "bioconda::busco=5.4.3 conda-forge::pigz=2.8" : null)
-    container 'arcadiascience/noveltree_busco:5.4.3-pigz2.8@sha256:ee68454441b00bc99bf19496b824d0fc249d92796dc1be619dcefa41cfa72c30'
+    container 'arcadiascience/noveltree_busco@sha256:ee68454441b00bc99bf19496b824d0fc249d92796dc1be619dcefa41cfa72c30'
 
     input:
     tuple val(meta), path('tmp_input/*')

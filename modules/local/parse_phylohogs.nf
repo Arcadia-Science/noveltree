@@ -16,7 +16,7 @@ process PARSE_PHYLOHOGS {
         requested.compareTo(max_mem) > 0 ? max_mem : requested
     }
 
-    container 'arcadiascience/phylo_profiles:1.0.1@sha256:bf3c14210c635d8cd18308b8d2b9b3d6705b2107eb70b5d5fa23621964dc45d4'
+    container 'arcadiascience/phylo_profiles@sha256:bf3c14210c635d8cd18308b8d2b9b3d6705b2107eb70b5d5fa23621964dc45d4'
 
     storeDir "${params.outdir}/orthology"
 

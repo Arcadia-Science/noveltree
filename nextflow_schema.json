@@ -30,7 +30,7 @@
                 },
                 "ncbi_translation_container": {
                     "type": "string",
-                    "default": "quay.io/biocontainers/biopython:1.84@sha256:3d7918f3263e7ee3f379ce926c09b9e569d21109c342db59def27c4be6e06904",
+                    "default": "quay.io/biocontainers/biopython@sha256:3d7918f3263e7ee3f379ce926c09b9e569d21109c342db59def27c4be6e06904",
                     "description": "Biopython image used only to translate annotated CDS when NCBI omits proteins."
                 },
                 "mcl_inflation": {
