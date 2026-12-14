@@ -487,11 +487,13 @@ Initial task requests for the default alignment route:
 | Proteins | Aligner | vCPUs | Memory | Time limit |
 |---|---|---:|---:|---:|
 | ≤200 | MAFFT L-INS-i | 2 | ≥4 GiB | 6 h |
-| 201–5,000 | NT-MAGUS-EMMA | 2 | 3.5 GiB | 6 h |
-| 5,001–19,999 | NT-MAGUS-EMMA | 8 | 30 GiB | 12 h |
-| ≥20,000 | NT-MAGUS-EMMA | 16 | 60 GiB | 48 h |
+| 201–5,000 | NT-MAGUS-EMMA | 2 | ≥4 GiB | 6 h |
+| 5,001–19,999 | NT-MAGUS-EMMA | 8 | ≥30 GiB | 12 h |
+| ≥20,000 | NT-MAGUS-EMMA | 16 | ≥60 GiB | 48 h |
 
 The MAFFT tier estimates 40 × L² bytes for the longest input protein of L residues, rounded up to whole GiB with a 4 GiB minimum. A 35,213-residue protein requests 47 GiB. Larger postprocessing requirements take precedence. The retry doubles the base request, subject to `--max_memory`.
+
+For 201–5,000 proteins, default ClipKIT trimming brings the minimum to 4 GiB. With trimming and Zoogle both disabled, the minimum is 3.5 GiB.
 
 NT-MAGUS-EMMA can run multiple MAFFT `--add` jobs concurrently. For families with at least one protein of 5,000 residues or longer, it requests at least 12 GiB to accommodate overlapping additions. The same 40 × L² allowance applies once per family when larger. NovelTree uses the largest of these estimates and the existing worker, family and postprocessing requirements, subject to `--max_memory`.
 
