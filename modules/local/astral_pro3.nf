@@ -1,6 +1,6 @@
 process ASTRAL_PRO3 {
     label 'process_high'
-    container 'quay.io/biocontainers/aster:1.25--hc52dbad_1@sha256:c96919ae0193de31eb43e158e3ad383729679febf42448593199ac955680a23f'
+    container 'quay.io/biocontainers/aster@sha256:c96919ae0193de31eb43e158e3ad383729679febf42448593199ac955680a23f'
     publishDir "${params.outdir}/species_trees/astral-pro3", mode: params.publish_dir_mode
     input:
     path bundles
@@ -19,7 +19,7 @@ process ASTRAL_PRO3 {
 
 process PREPARE_SPECIES_TREE {
     label 'process_single'
-    container 'quay.io/biocontainers/biopython:1.84@sha256:3d7918f3263e7ee3f379ce926c09b9e569d21109c342db59def27c4be6e06904'
+    container 'quay.io/biocontainers/biopython@sha256:3d7918f3263e7ee3f379ce926c09b9e569d21109c342db59def27c4be6e06904'
     publishDir "${params.outdir}/species_trees/time_calibrated", mode: params.publish_dir_mode,
         pattern: 'time_calibrated_species_tree.newick'
     input:

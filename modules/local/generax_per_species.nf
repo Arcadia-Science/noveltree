@@ -23,7 +23,7 @@ process GENERAX_PER_SPECIES {
     errorStrategy { task.exitStatus == 10 ? 'ignore' : (task.attempt <= 5 ? 'retry' : 'terminate') }
     maxRetries 5
 
-    container 'arcadiascience/generax_56f3ed0:1.1.3-pigz2.8@sha256:337e8a859f17f7adcd2e2daf32ad4d0c0c267de50e48ee2416d44a261b7b7a9e'
+    container 'arcadiascience/generax_56f3ed0@sha256:337e8a859f17f7adcd2e2daf32ad4d0c0c267de50e48ee2416d44a261b7b7a9e'
 
     storeDir "${params.outdir}/reconciliations/generax_per_species"
     publishDir(

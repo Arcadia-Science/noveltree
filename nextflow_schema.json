@@ -30,7 +30,7 @@
                 },
                 "ncbi_translation_container": {
                     "type": "string",
-                    "default": "quay.io/biocontainers/biopython:1.84@sha256:3d7918f3263e7ee3f379ce926c09b9e569d21109c342db59def27c4be6e06904",
+                    "default": "quay.io/biocontainers/biopython@sha256:3d7918f3263e7ee3f379ce926c09b9e569d21109c342db59def27c4be6e06904",
                     "description": "Biopython image used only to translate annotated CDS when NCBI omits proteins."
                 },
                 "mcl_inflation": {
@@ -69,6 +69,10 @@
                     "type": "integer",
                     "default": 10,
                     "description": "Maximum mean per-species orthogroup gene copy allowed for species tree inference."
+                },
+                "species_tree_s3_python": {
+                    "type": "string",
+                    "description": "Worker Python with botocore for bounded S3 species-tree staging. Set by the AWS Batch profile."
                 },
                 "speciesrax_bundle_size": {
                     "type": "integer",

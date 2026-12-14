@@ -9,7 +9,7 @@ process DOWNLOAD_NCBI {
         def runDirectory = UUID.nameUUIDFromBytes(outputUri.getBytes('UTF-8')).toString()
         workflow.workDir.resolve('ncbi-downloads').resolve(runDirectory).resolve(meta.id)
     }
-    container 'arcadiascience/preprocess_proteomes:1.1.0@sha256:6038cb58a7bc07286e666b94fc24a94a5361bff64c3c7485e2eb68c64151cfa2'
+    container 'arcadiascience/preprocess_proteomes@sha256:6038cb58a7bc07286e666b94fc24a94a5361bff64c3c7485e2eb68c64151cfa2'
     publishDir "${params.outdir}/downloads", mode: params.publish_dir_mode, saveAs: { name -> name.endsWith('.gff3') || name in ['fallback_data', 'download.complete'] ? null : name }, overwrite: true
 
     input:
