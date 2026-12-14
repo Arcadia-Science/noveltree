@@ -232,7 +232,7 @@ def test_failed_gene_fit_never_emits_a_dated_tree(tmp_path, return_tree):
     (tmp_path / "species").write_text("((A:2,B:2):8,(C:3,D:3):7);")
     (tmp_path / "msa").write_text(">A_p\nAAAA\n>B_p\nCAAA\n>C_p\nACAA\n>D_p\nAACA\n")
     stub = tmp_path / "treePL"
-    stub.write_text("#!/bin/sh\n" + ("cp gf OG_treepl_dated.newick\n" if return_tree else "exit 1\n"))
+    stub.write_text("#!/bin/sh\n" + ("cp gf $(awk '/^outfile/ {print $3}' $1)\n" if return_tree else "exit 1\n"))
     stub.chmod(0o755)
     subprocess.run(["docker", "run", "--rm", "--platform", "linux/amd64",
                     "--user", f"{os.getuid()}:{os.getgid()}",
@@ -309,3 +309,42 @@ def test_zoogle_counts_preserve_eligibility_and_dating(tmp_path):
     assert len(submitted) == 2 and all("DATE_GENE_FAMILY_TREES" in line for line in submitted)
     assert (dates / "four_dated.newick").read_bytes() == (tmp_path / "old.nwk").read_bytes()
     assert (dates / "four_calibrations.csv").read_bytes() == (tmp_path / "old.csv").read_bytes()
+
+
+@CONTAINER_TESTS
+def test_gene_dating_selects_best_valid_seed(tmp_path):
+    import csv
+    import subprocess
+
+    scripts = Path(__file__).resolve().parents[1] / "bin/zoogle"
+    (tmp_path / "gf").write_text("((A_p:.1,B_p:.1)S:.1,(C_p:.1,D_p:.1)S:.1)S;")
+    (tmp_path / "species").write_text("((A:2,B:2):8,(C:3,D:3):7);")
+    stub = tmp_path / "treePL"
+    stub.write_text("""#!/bin/sh
+seed=$(awk '/^seed/ {print $3}' "$1")
+out=$(awk '/^outfile/ {print $3}' "$1")
+case "$seed" in
+    31) cp gf "$out" ;;
+    32) echo '((A_p:2,B_p:2):9,(C_p:3,D_p:3):8);' > "$out" ;;
+    *) echo '((A_p:2,B_p:2):8,(C_p:3,D_p:3):7);' > "$out" ;;
+esac
+echo "after opt calc: $seed"
+""")
+    stub.chmod(0o755)
+    subprocess.run(["docker", "run", "--rm", "--platform", "linux/amd64",
+                    "-e", "DATING_CPUS=4", "-v", f"{scripts}:/scripts:ro",
+                    "-v", f"{tmp_path}:/test", "-w", "/test",
+                    "-v", f"{stub}:/opt/conda/bin/treePL:ro", "arcadiascience/zoogle:1.2.0",
+                    "Rscript", "/scripts/date_gene_family_tree.R", "gf", "species",
+                    "--numsites=100", "OG", ".2", "dated", "cal.csv"], check=True)
+    with (tmp_path / "OG_dating_fits.tsv").open() as stream:
+        fits = list(csv.DictReader(stream, delimiter="\t"))
+    assert len(fits) == 16
+    assert "outside" in fits[0]["reason"]
+    assert [r["seed"] for r in fits if r["selected"] == "TRUE"] == ["32"]
+    assert Phylo.read(tmp_path / "dated", "newick").distance("A_p") == 11
+    with (tmp_path / "OG_dating_nodes.tsv").open() as stream:
+        root = next(csv.DictReader(stream, delimiter="\t"))
+    assert root["valid_fits"] == "15"
+    assert float(root["mean_mya"]) == pytest.approx(10 + 1 / 15)
+    assert float(root["sd_mya"]) == pytest.approx(15 ** -0.5)

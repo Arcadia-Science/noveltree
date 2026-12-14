@@ -77,6 +77,8 @@ Each family's files are in `reconciliations/treerecs/{OG}/`. The event NHX (`_re
 GeneRax runs retain their existing `reconciliations/generax_per_species/` layout. Readers that select families by directory should use the directory for the backend that produced the run.
 - `time_calibrated/` *(zoogle mode only)*: Time-calibrated gene family trees dated using speciation node ages from the species tree.
   - `{OG}_dated.newick`: Gene family tree with validated dates, written only for successful fits.
+  - `{OG}_dating_fits.tsv` lists treePL seeds, final objectives for eligible fits, the selected fit and rejection reasons. Only families with at least two usable calibrations run treePL.
+  - `{OG}_dating_nodes.tsv` reports the valid fit count, mean, sample SD, minimum and maximum age in millions of years for each internal node (ape numbering on the reconciled input). SD measures sensitivity to optimizer starts and is undefined for one valid fit. The table has only a header when no treePL fit is valid.
   - `{OG}_dating_status.tsv`: Whether the family was dated or skipped, the number of usable calibrations, and the reason for a skip. Zoogle uses only families whose status is `dated`. When reading an older results directory, check this status before using a dated Newick file.
   - `{OG}_calibrations.csv`: Speciation-node calibrations used for dating, with columns: `gf_mrca` (gene tree node), `age_mya` (species tree age), `tipA`/`tipB` (MRCA-defining tips), `n_desc_tips`, `events_node`, `min_mya`, `max_mya` (the bounds used in the fit).
 

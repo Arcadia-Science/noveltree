@@ -647,7 +647,17 @@ Treerecs emits the three profile rows when converting a family’s reconciliatio
 - Time-calibrates gene family trees using speciation node ages from the dated species tree
 - Uses the reconciled gene tree to identify speciation nodes — only speciation events are used as calibration points (duplications are excluded)
 - Internal node labels (S/D) are stripped before dating to avoid confusing treePL
-- With two or more calibrations, uses treePL with fixed `smooth=10` (no cross-validation pass) to avoid CV instability on large gene trees
+- With two or more calibrations, one family task prepares constraints once and runs 16 treePL fits with seeds 31–46 and fixed `smooth=10`. Zoogle receives the validated tree with the lowest finite final objective. Ties favor the lower seed. The task skips the family if all fits are invalid.
+- The original family protein count determines the request below, subject to `--max_cpus` and `--max_memory`. Each fit uses one worker. An exit of 137 doubles memory on retry. Use a fresh `--outdir` when upgrading so older Zoogle scores cannot be reused with newly dated trees.
+
+| Proteins | CPUs | Initial memory |
+|---|---:|---:|
+| ≤200 | 1 | 2 GiB |
+| 201–500 | 2 | 2 GiB |
+| 501–1,000 | 4 | 2 GiB |
+| 1,001–10,000 | 8 | 4 GiB |
+| >10,000 | 16 | 8 GiB |
+
 - Gene speciations mapped to a directly calibrated species node reuse its original reference interval, including the reference interval around the PATHd8 anchor. Other species nodes, including nodes from a user-supplied dated tree, get one window around their fitted or supplied age.
 - With one calibration, NovelTree anchors a strict molecular clock at the fitted or supplied species age. A single interval alone cannot identify both the rate and the absolute timescale. Families lacking a calibration or a valid fit retain their reconciled tree and receive a skip reason. Only successfully dated trees reach Zoogle.
 
