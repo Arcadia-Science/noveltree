@@ -337,7 +337,8 @@ fit_gene_tree <- function() {
     if (any(vapply(runs, inherits, logical(1), "try-error"))) quit(status = 1)
     codes <- vapply(runs, function(run) as.integer(run$code), integer(1))
     if (any(codes == 137)) quit(status = 137)
-    if (any(codes >= 128)) quit(status = max(codes))
+    # Shell launch errors (126/127) and signals invalidate the task.
+    if (any(codes >= 126)) quit(status = max(codes))
 
     fits <- data.frame(seed = seeds, objective = NA_real_, selected = FALSE, reason = "")
     best <- NULL

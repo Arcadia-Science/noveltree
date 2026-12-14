@@ -224,26 +224,31 @@ def test_gene_dating_only_emits_valid_fits(tmp_path, inherit_bounds):
 
 
 @CONTAINER_TESTS
-@pytest.mark.parametrize("return_tree", [True, False])
-def test_failed_gene_fit_never_emits_a_dated_tree(tmp_path, return_tree):
+@pytest.mark.parametrize("exit_code", [0, 1, 126, 127])
+def test_failed_gene_fit_never_emits_a_dated_tree(tmp_path, exit_code):
     import subprocess
     scripts = Path(__file__).resolve().parents[1] / "bin/zoogle"
     (tmp_path / "gf").write_text("((A_p:0.1,B_p:0.1)S:0.1,(C_p:0.1,D_p:0.1)S:0.1)S;")
     (tmp_path / "species").write_text("((A:2,B:2):8,(C:3,D:3):7);")
     (tmp_path / "msa").write_text(">A_p\nAAAA\n>B_p\nCAAA\n>C_p\nACAA\n>D_p\nAACA\n")
     stub = tmp_path / "treePL"
-    stub.write_text("#!/bin/sh\n" + ("cp gf $(awk '/^outfile/ {print $3}' $1)\n" if return_tree else "exit 1\n"))
+    stub.write_text("#!/bin/sh\n" + ("cp gf $(awk '/^outfile/ {print $3}' $1)\n" if exit_code == 0 else f"exit {exit_code}\n"))
     stub.chmod(0o755)
-    subprocess.run(["docker", "run", "--rm", "--platform", "linux/amd64",
+    result = subprocess.run(["docker", "run", "--rm", "--platform", "linux/amd64",
                     "--user", f"{os.getuid()}:{os.getgid()}",
                     "-v", f"{scripts}:/scripts:ro", "-v", f"{tmp_path}:/test", "-w", "/test",
                     "-v", f"{stub}:/opt/conda/bin/treePL:ro", "arcadiascience/zoogle:1.2.0",
                     "Rscript", "/scripts/date_gene_family_tree.R", "gf", "species", "msa",
-                    "OG", ".2", "dated", "cal.csv"], check=True)
+                    "OG", ".2", "dated", "cal.csv"], check=False)
     assert not (tmp_path / "dated").exists()
+    if exit_code in (126, 127):
+        assert result.returncode == exit_code
+        assert not (tmp_path / "OG_dating_status.tsv").exists()
+        return
+    result.check_returncode()
     status = (tmp_path / "OG_dating_status.tsv").read_text()
     assert "skipped" in status
-    assert ("outside" if return_tree else "treePL failed") in status
+    assert ("outside" if exit_code == 0 else "treePL failed") in status
 
 
 @CONTAINER_TESTS
