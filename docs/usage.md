@@ -486,10 +486,12 @@ Initial task requests for the default alignment route:
 
 | Proteins | Aligner | vCPUs | Memory | Time limit |
 |---|---|---:|---:|---:|
-| ≤200 | MAFFT L-INS-i | 2 | 3.5 GiB | 2 h |
+| ≤200 | MAFFT L-INS-i | 2 | ≥4 GiB | 6 h |
 | 201–5,000 | NT-MAGUS-EMMA | 2 | 3.5 GiB | 6 h |
 | 5,001–19,999 | NT-MAGUS-EMMA | 8 | 30 GiB | 12 h |
 | ≥20,000 | NT-MAGUS-EMMA | 16 | 60 GiB | 48 h |
+
+The MAFFT tier estimates 40 × L² bytes for the longest input protein of L residues, rounded up to whole GiB with a 4 GiB minimum. A 35,213-residue protein requests 47 GiB. Larger postprocessing requirements take precedence. The retry doubles the base request, subject to `--max_memory`.
 
 For faster turnaround, a Nextflow configuration can override CPUs for `NT_MAGUS_EMMA`. Four workers request at least 10 GiB. Lowering the CPU count preserves the family’s memory allowance, subject to `--max_memory`.
 
