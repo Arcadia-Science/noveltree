@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A dedicated reconciliation-ready tree layer that preserves original inferred trees while resolving multifurcations and bounding invalid branch lengths for SpeciesRax/GeneRax.
 
 ### Changed
+- NT-MAGUS-EMMA reserves additional memory for long proteins when concurrent MAFFT additions can overlap.
 - Default and adaptive MAFFT jobs scale memory with the longest input protein to accommodate unusually long sequences.
 - Alignment jobs collect protein-property tables by their per-family filenames, avoiding repeated S3 directory walks before gene-tree inference.
 - AWS Batch stages S3 gene trees and species maps in one bounded parallel transfer job for species-tree inference and rooting.

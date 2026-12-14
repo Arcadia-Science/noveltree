@@ -493,6 +493,8 @@ Initial task requests for the default alignment route:
 
 The MAFFT tier estimates 40 × L² bytes for the longest input protein of L residues, rounded up to whole GiB with a 4 GiB minimum. A 35,213-residue protein requests 47 GiB. Larger postprocessing requirements take precedence. The retry doubles the base request, subject to `--max_memory`.
 
+NT-MAGUS-EMMA can run multiple MAFFT `--add` jobs concurrently. For families with at least one protein of 5,000 residues or longer, it requests at least 12 GiB to accommodate overlapping additions. The same 40 × L² allowance applies once per family when larger. NovelTree uses the largest of these estimates and the existing worker, family and postprocessing requirements, subject to `--max_memory`.
+
 For faster turnaround, a Nextflow configuration can override CPUs for `NT_MAGUS_EMMA`. Four workers request at least 10 GiB. Lowering the CPU count preserves the family’s memory allowance, subject to `--max_memory`.
 
 If primary alignment fails in default or adaptive mode, NovelTree sends the original proteins and species map to FAMSA. Use a fresh `--outdir` when changing alignment strategies because downstream trees may already exist.

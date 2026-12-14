@@ -101,3 +101,23 @@ def test_size_boundaries(tmp_path, mode, largest_method):
     relaunch.mkdir()
     assert 'Submitted process' not in invoke(relaunch, 'alignments.nf', out, args)
     assert (out / 'alignments/famsa_fallbacks.tsv').read_text().splitlines() == ['family\tprimary_aligner\treason']
+
+
+def test_emma_memory_requests(tmp_path):
+    import subprocess
+
+    config = tmp_path / "resources.config"
+    config.write_text("executor.memory = '128 GB'\nexecutor.cpus = 16\n")
+    result = subprocess.run(
+        ["nextflow", "-C", f"{INTEGRATION.parents[1] / 'nextflow.config'},{config}",
+         "run", str(INTEGRATION / "emma_resources.nf"), "-ansi-log", "false",
+         "--max_cpus", "16", "--max_memory", "64 GB", "--outdir", str(tmp_path / "out"),
+         "--custom_config_base", str(tmp_path / "offline")],
+        cwd=tmp_path, capture_output=True, text=True, timeout=180,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    requests = {line for line in result.stdout.splitlines() if line.startswith("request ")}
+    assert requests == {
+        "request small 1 4096", "request long 2 24576", "request medium 1 30720",
+        "request large 1 61440", "request capped 1 65536", "request extreme 1 48128",
+    }
