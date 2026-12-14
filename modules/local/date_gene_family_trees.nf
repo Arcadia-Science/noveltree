@@ -1,18 +1,23 @@
 process DATE_GENE_FAMILY_TREES {
     tag "$meta.og"
 
-    cpus 1
-    // Biological fit failures have a status file. A failed task retries.
+    cpus {
+        def n = (meta.n_seq ?: 200) as long
+        def workers = n > 10000 ? 16 : n > 1000 ? 8 : n > 500 ? 4 : n > 200 ? 2 : 1
+        Math.min(workers, (params.max_cpus ?: workers) as int)
+    }
     time { 12.h * task.attempt }
     errorStrategy { task.attempt <= 3 ? 'retry' : 'finish' }
     maxRetries 3
     memory {
-        def n = (meta?.n_seq ?: 200) as long
-        def estimated_gb = Math.max(4L, (long)(n * 4L / 1000L) + 1L)
-        def capped_gb = (int) Math.min(estimated_gb, 24L)
-        def requested = capped_gb.GB * task.attempt
-        def max_mem = params.max_memory as nextflow.util.MemoryUnit
-        requested.compareTo(max_mem) > 0 ? max_mem : requested
+        def n = (meta.n_seq ?: 200) as long
+        def base = n > 10000 ? 8.GB : n > 1000 ? 4.GB : 2.GB
+        def requested = base * task.attempt
+        if (task.attempt > 1 && workflow.nextflow.version.matches('>=24.10.0')) {
+            def previous = new nextflow.util.MemoryUnit(task.previousTrace.memory as long)
+            requested = task.previousTrace.exit == 137 ? previous * 2 : previous
+        }
+        [requested, params.max_memory as nextflow.util.MemoryUnit].min()
     }
 
     container 'arcadiascience/zoogle:1.2.0'
@@ -30,12 +35,16 @@ process DATE_GENE_FAMILY_TREES {
     tuple val(meta), path("${meta.og}_calibrations.csv"), emit: calibrations
     tuple val(meta), path("${meta.og}_dating_status.tsv"), emit: status
 
+    tuple val(meta), path("${meta.og}_dating_fits.tsv"), emit: fits
+    tuple val(meta), path("${meta.og}_dating_nodes.tsv"), emit: nodes
+
     when:
     task.ext.when == null || task.ext.when
 
     script:
     def sites = alignment_columns ? "--numsites=${alignment_columns}" : legacy_alignment
     """
+    export DATING_CPUS=${task.cpus} OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
     Rscript date_gene_family_tree.R \
         ${reconciled_tree} ${species_tree} '${sites}' \
         ${meta.og} ${age_bracket} \

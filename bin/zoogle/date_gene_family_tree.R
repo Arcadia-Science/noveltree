@@ -198,34 +198,29 @@ if (nrow(calibrations) > 0) {
   calibrations$node_depth <- gf_depths[calibrations$gf_mrca]
   calibrations <- calibrations[order(calibrations$node_depth), ]
 
-  dropped <- c()
-  if (nrow(calibrations) > 1) {
-    for (i in 2:nrow(calibrations)) {
-      # Check if any ancestor of this node has a calibration with younger age
-      current_node <- calibrations$gf_mrca[i]
-      current_age <- calibrations$age_mya[i]
-
-      for (j in 1:(i - 1)) {
-        if (j %in% dropped) next
-        ancestor_node <- calibrations$gf_mrca[j]
-        ancestor_age <- calibrations$age_mya[j]
-
-        # Check if j is an ancestor of i
-        if (ancestor_node %in% Ancestors(gf_tree, current_node, type = "all")) {
-          if (current_age > ancestor_age) {
-            cat("  Dropping conflicting calibration: node", current_node,
-                "(age", current_age, ") > ancestor node", ancestor_node,
-                "(age", ancestor_age, ")\n")
-            dropped <- c(dropped, i)
-            break
-          }
-        }
+  # Walk each lineage once. Only earlier, retained calibrations can
+  # constrain a node, including when zero-length edges tie node depths.
+  parent <- integer(length(gf_depths))
+  parent[gf_tree$edge[, 2]] <- gf_tree$edge[, 1]
+  retained_age <- rep(Inf, length(parent))
+  keep <- rep(TRUE, nrow(calibrations))
+  for (i in seq_len(nrow(calibrations))) {
+    node <- calibrations$gf_mrca[i]
+    age <- calibrations$age_mya[i]
+    ancestor <- parent[node]
+    while (ancestor > 0L) {
+      if (age > retained_age[ancestor]) {
+        cat("  Dropping conflicting calibration: node", node,
+            "(age", age, ") > ancestor node", ancestor,
+            "(age", retained_age[ancestor], ")\n")
+        keep[i] <- FALSE
+        break
       }
+      ancestor <- parent[ancestor]
     }
-    if (length(dropped) > 0) {
-      calibrations <- calibrations[-dropped, ]
-    }
+    if (keep[i]) retained_age[node] <- age
   }
+  calibrations <- calibrations[keep, ]
   calibrations$node_depth <- NULL
 }
 
@@ -286,6 +281,14 @@ cat("  Number of tips:", n_tips, "\n")
 
 unlink(out_tree_path)
 write.csv(calibrations, out_csv_path, row.names = FALSE)
+write_report <- function(data, suffix) {
+  write.table(data, paste0(og_name, "_dating_", suffix, ".tsv"),
+              sep = "\t", quote = FALSE, row.names = FALSE)
+}
+write_report(data.frame(seed = integer(), objective = numeric(), selected = logical(),
+                        reason = character()), "fits")
+write_report(data.frame(node = integer(), valid_fits = integer(), mean_mya = numeric(),
+                        sd_mya = numeric(), min_mya = numeric(), max_mya = numeric()), "nodes")
 fit_gene_tree <- function() {
   if (n_cal >= 2) {
     # --- treePL with fixed smooth=10 ---
@@ -313,24 +316,83 @@ fit_gene_tree <- function() {
       )
     }
 
-    config_file <- paste0(og_name, "_treepl.config")
-    out_file <- paste0(og_name, "_treepl_dated.newick")
-    treepl_config <- c(
-      paste("treefile =", tree_file),
-      paste("numsites =", numsites),
-      "smooth = 10",
-      cal_lines,
-      paste("outfile =", out_file),
-      "opt = 1",
-      "optad = 1"
-    )
-    writeLines(treepl_config, config_file)
+    run_seed <- function(seed) {
+      prefix <- paste0(og_name, "_seed_", seed)
+      config <- paste0(prefix, ".config")
+      output <- paste0(prefix, ".newick")
+      log <- paste0(prefix, ".log")
+      unlink(output)
+      writeLines(c(paste("treefile =", tree_file), paste("numsites =", numsites),
+                   "smooth = 10", cal_lines, paste("outfile =", output),
+                   "opt = 1", "optad = 1", paste("seed =", seed)), config)
+      code <- system2("/opt/conda/bin/treePL", config, stdout = log, stderr = log)
+      list(code = code, output = output, log = log)
+    }
 
-    unlink(out_file)
-    status <- system2("/opt/conda/bin/treePL", config_file)
-    if (status >= 128) quit(status = status)
-    if (status != 0 || !file.exists(out_file)) stop("treePL failed to produce a dated tree")
-    read.tree(out_file)
+    workers <- as.integer(Sys.getenv("DATING_CPUS", "1"))
+    seeds <- 31:46
+    runs <- parallel::mclapply(seeds, run_seed, mc.cores = min(workers, length(seeds)),
+                              mc.preschedule = FALSE)
+    if (any(vapply(runs, is.null, logical(1)))) quit(status = 137)
+    if (any(vapply(runs, inherits, logical(1), "try-error"))) quit(status = 1)
+    codes <- vapply(runs, function(run) as.integer(run$code), integer(1))
+    if (any(codes == 137)) quit(status = 137)
+    # Shell launch errors (126/127) and signals invalidate the task.
+    if (any(codes >= 126)) quit(status = max(codes))
+
+    fits <- data.frame(seed = seeds, objective = NA_real_, selected = FALSE, reason = "")
+    best <- NULL
+    best_score <- Inf
+    ages <- matrix(NA_real_, gf_tree$Nnode, length(seeds))
+    for (i in seq_along(runs)) {
+      run <- runs[[i]]
+      if (run$code != 0 || !file.exists(run$output)) {
+        fits$reason[i] <- paste("treePL failed to produce a dated tree, exit", run$code)
+        next
+      }
+      candidate <- tryCatch({
+        tree <- read.tree(run$output)
+        validate_dated_tree(tree, gf_tree, calibrations)
+        tree
+      }, error = identity)
+      if (inherits(candidate, "error")) {
+        fits$reason[i] <- conditionMessage(candidate)
+        next
+      }
+      lines <- grep("^after opt calc:", readLines(run$log, warn = FALSE), value = TRUE)
+      score <- suppressWarnings(as.numeric(sub("^after opt calc:", "", tail(lines, 1))))
+      if (length(score) != 1 || !is.finite(score)) {
+        fits$reason[i] <- "Missing finite treePL objective"
+        next
+      }
+      # Align internal nodes to the input even if treePL reordered children.
+      nodes <- Ntip(gf_tree) + seq_len(gf_tree$Nnode)
+      if (!identical(candidate$edge, gf_tree$edge) ||
+          !identical(candidate$tip.label, gf_tree$tip.label)) {
+        nodes <- vapply(nodes, function(node) {
+          tips <- gf_tree$tip.label[Descendants(gf_tree, node, type = "tips")[[1]]]
+          getMRCA(candidate, tips)
+        }, integer(1))
+      }
+      depths <- node.depth.edgelength(candidate)
+      ages[, i] <- max(depths) - depths[nodes]
+      fits$objective[i] <- score
+      if (score < best_score) {
+        best_score <- score
+        best <- candidate
+      }
+    }
+    valid <- is.finite(fits$objective)
+    if (any(valid)) fits$selected[which.min(fits$objective)] <- TRUE
+    write_report(fits, "fits")
+    if (!any(valid)) stop(fits$reason[1])
+    ages <- ages[, valid, drop = FALSE]
+    summary <- data.frame(node = Ntip(gf_tree) + seq_len(gf_tree$Nnode),
+                          valid_fits = ncol(ages), mean_mya = rowMeans(ages),
+                          sd_mya = apply(ages, 1, sd), min_mya = apply(ages, 1, min),
+                          max_mya = apply(ages, 1, max))
+    write_report(summary, "nodes")
+    best
   } else if (n_cal == 1) {
     # A single interval cannot identify both the absolute timescale and the
     # clock rate. Anchor the fit at the species estimate within that interval.

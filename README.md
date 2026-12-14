@@ -402,6 +402,7 @@ flowchart TD
     GFT["Reconciled gene<br/>family trees"] --> DATE["DATE_GENE_FAMILY_TREES<br/>Speciation-only calibrations"]
     SUPPLIED["User-supplied dated tree"] --> DATE
     DATED_SPP --> DATE
+    DATE --> FITS["Fit selection and node-age summaries"]
     DATE --> DATED_GFT["Dated gene family trees"]
 
     DATED_GFT --> ZOOG["ZOOGLE_ANALYSIS<br/>Mahalanobis distances<br/>Permutation tests"]
