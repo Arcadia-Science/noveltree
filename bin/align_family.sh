@@ -16,8 +16,10 @@ postprocess_failure() {
 }
 alignment="${prefix}_${method}.fa"
 case "$method" in
-    linsi) time mafft --thread "$threads" --localpair --maxiterate 1000 --anysymbol "$fasta" > "$alignment" ;;
-    einsi) time mafft --thread "$threads" --genafpair --maxiterate 1000 --ep 0 --anysymbol "$fasta" > "$alignment" ;;
+    # One thread: MAFFT's multithreaded iterative refinement depends on thread timing,
+    # so the same family gives different alignments from run to run under load.
+    linsi) time mafft --thread 1 --localpair --maxiterate 1000 --anysymbol "$fasta" > "$alignment" ;;
+    einsi) time mafft --thread 1 --genafpair --maxiterate 1000 --ep 0 --anysymbol "$fasta" > "$alignment" ;;
     emma)
         time light_emma.py --workdir alignment-work -i "$fasta" -o alignment-work/full.fa -t "$threads" \
             --prefilter auto --insertions lowercase --report "${prefix}_emma.json"
