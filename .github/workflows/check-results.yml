@@ -32,11 +32,9 @@ jobs:
         include:
           - variant: core
             profile: test,docker
-            args: ''
             compare: --mode exact
           - variant: zoogle
             profile: test,zoogle,docker
-            args: --reference_time_tree ${{ github.workspace }}/head/euk_test_data/reference_chronogram.nwk
             compare: --mode noise --permutations 1000
     env:
       NXF_VER: '25.10.4'
@@ -64,10 +62,14 @@ jobs:
       - name: Run base and head
         run: |
           nextflow info > /dev/null
+          args=()
+          if [[ "${{ matrix.variant }}" == zoogle ]]; then
+            args=(--reference_time_tree "$GITHUB_WORKSPACE/head/euk_test_data/reference_chronogram.nwk")
+          fi
           run_one() {  # name, extra profile
             mkdir -p "launch-$1"
             ( cd "launch-$1" && nextflow -log "$GITHUB_WORKSPACE/$1.nextflow.log" run "$GITHUB_WORKSPACE/$1" \
-                -profile "${{ matrix.profile }}$2" ${{ matrix.args }} \
+                -profile "${{ matrix.profile }}$2" "${args[@]}" \
                 --outdir "$GITHUB_WORKSPACE/$1-results" -work-dir "$GITHUB_WORKSPACE/$1-work" ) > "$1.out" 2>&1
             echo $? > "$1.exit"
           }
