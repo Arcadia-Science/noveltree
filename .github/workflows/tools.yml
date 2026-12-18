@@ -1,0 +1,17 @@
+name: Benchmark tools
+on:
+  pull_request:
+    paths:
+      - 'tools/compare-runs/**'
+      - 'tools/cost-report/**'
+      - '.github/workflows/tools.yml'
+jobs:
+  unit-tests:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install pytest
+      - run: python -m pytest -q tools/
