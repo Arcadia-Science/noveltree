@@ -66,9 +66,9 @@ jobs:
           if [[ "${{ matrix.variant }}" == zoogle ]]; then
             args=(--reference_time_tree "$GITHUB_WORKSPACE/head/euk_test_data/reference_chronogram.nwk")
           fi
-          run_one() {  # name, extra profile
-            mkdir -p "launch-$1"
-            ( cd "launch-$1" && nextflow -log "$GITHUB_WORKSPACE/$1.nextflow.log" run "$GITHUB_WORKSPACE/$1" \
+          set +e
+          run_one() {  # name, extra profile. Launch inside the checkout: the test samplesheet uses relative paths.
+            ( cd "$GITHUB_WORKSPACE/$1" && nextflow -log "$GITHUB_WORKSPACE/$1.nextflow.log" run . \
                 -profile "${{ matrix.profile }}$2" "${args[@]}" \
                 --outdir "$GITHUB_WORKSPACE/$1-results" -work-dir "$GITHUB_WORKSPACE/$1-work" ) > "$1.out" 2>&1
             echo $? > "$1.exit"
