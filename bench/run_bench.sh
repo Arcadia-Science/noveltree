@@ -58,28 +58,28 @@ RECORD_DIR="$LOCAL_ROOT/$RUN_ID"
 case $SET in
   tiny)
     OUTDIR="$RECORD_DIR/results"; WORKDIR="$RECORD_DIR/work"
-    CMD=(nextflow run . -profile test,docker,bench --bench_set "$SET") ;;
+    CMD=(nextflow -log "$RECORD_DIR/nextflow.log" run . -profile test,docker,bench --bench_set "$SET") ;;
   six-species|medium)
     python3 bench/snapshot_inputs.py verify "bench/$SET/manifest.tsv"
     # A pinned reference time tree, so no run depends on a live NCBI or TimeTree lookup.
     REFERENCE=$(awk -F'\t' '$1 == "reference_chronogram" {print $2}' "bench/$SET/manifest.tsv")
     OUTDIR="$S3_ROOT/$RUN_ID/results"; WORKDIR="$S3_ROOT/$RUN_ID/work"
-    CMD=(nextflow run . -profile arcadia,bench --bench_set "$SET"
+    CMD=(nextflow -log "$RECORD_DIR/nextflow.log" run . -profile arcadia,bench --bench_set "$SET"
          --input "bench/$SET/samplesheet.csv" --reference_time_tree "$REFERENCE"
          --cost_dataset "bench-$SET" --cost_run_id "$RUN_ID")
     if [[ $SET == medium ]]; then CMD+=(--ref_species Arabidopsis-thaliana); fi ;;
   giant-families)
     OUTDIR="$S3_ROOT/$RUN_ID/results"; WORKDIR="$S3_ROOT/$RUN_ID/work"
-    CMD=(nextflow run bench/giant-families/zoogle_only.nf -profile arcadia,bench --bench_set "$SET"
+    CMD=(nextflow -log "$RECORD_DIR/nextflow.log" run bench/giant-families/zoogle_only.nf -profile arcadia,bench --bench_set "$SET"
          --families bench/giant-families/families.tsv
          --cost_dataset "bench-$SET" --cost_run_id "$RUN_ID") ;;
   scaling)
     OUTDIR="$S3_ROOT/$RUN_ID/results"; WORKDIR="$S3_ROOT/$RUN_ID/work"
-    CMD=(nextflow run bench/scaling/submit_load.nf -profile arcadia,bench --bench_set "$SET"
+    CMD=(nextflow -log "$RECORD_DIR/nextflow.log" run bench/scaling/submit_load.nf -profile arcadia,bench --bench_set "$SET"
          --cost_dataset "bench-$SET" --cost_run_id "$RUN_ID") ;;
   *) echo "Unknown benchmark set: $SET" >&2; usage 1 ;;
 esac
-CMD+=(--outdir "$OUTDIR" -work-dir "$WORKDIR" -log "$RECORD_DIR/nextflow.log")
+CMD+=(--outdir "$OUTDIR" -work-dir "$WORKDIR")
 CMD+=(${EXTRA[@]+"${EXTRA[@]}"})
 
 mkdir -p "$RECORD_DIR"
