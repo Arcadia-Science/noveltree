@@ -193,8 +193,8 @@ def summarize(tasks: list[dict], rates: dict, families: int | None, actual_cost:
             if k.startswith("status_") or k in ("retries", "failed", "out_of_memory"):
                 row[k] = int(row[k])
         row["families"] = len(s.get("_families", ()))
-        row["cpu_efficiency"] = row["cpu_used_h"] / row["cpu_reserved_h"] if row.get("cpu_reserved_h") else None
-        row["memory_efficiency"] = row["mem_used_gb_h"] / row["mem_reserved_gb_h"] if row.get("mem_reserved_gb_h") else None
+        row["cpu_efficiency"] = row.get("cpu_used_h", 0.0) / row["cpu_reserved_h"] if row.get("cpu_reserved_h") else None
+        row["memory_efficiency"] = row.get("mem_used_gb_h", 0.0) / row["mem_reserved_gb_h"] if row.get("mem_reserved_gb_h") else None
         row["wait_median_s"] = quantile(waits[name], 0.5)
         row["wait_p95_s"] = quantile(waits[name], 0.95)
         for k in ("first_start_h", "first_complete_h"):
