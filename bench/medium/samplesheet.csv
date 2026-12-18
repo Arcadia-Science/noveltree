@@ -1,0 +1,17 @@
+species,input_data,input_type,has_uniprot_ids,include_in_mcl_test,transdecoder,filter_isoforms,reference_proteome
+Arabidopsis-thaliana,s3://arcadia-noveltree/bench/inputs/medium/Arabidopsis-thaliana.fasta,proteins,yes,no,no,no,no
+Arabidopsis-lyrata,s3://arcadia-noveltree/bench/inputs/medium/Arabidopsis-lyrata.fasta,proteins,yes,no,no,no,no
+Eutrema-salsugineum,s3://arcadia-noveltree/bench/inputs/medium/Eutrema-salsugineum.fasta,proteins,yes,no,no,no,no
+Brassica-napus,s3://arcadia-noveltree/bench/inputs/medium/Brassica-napus.fasta,proteins,yes,no,no,no,no
+Glycine-max,s3://arcadia-noveltree/bench/inputs/medium/Glycine-max.fasta,proteins,yes,no,no,no,no
+Medicago-truncatula,s3://arcadia-noveltree/bench/inputs/medium/Medicago-truncatula.fasta,proteins,yes,no,no,no,no
+Gossypium-hirsutum,s3://arcadia-noveltree/bench/inputs/medium/Gossypium-hirsutum.fasta,proteins,yes,no,no,no,no
+Beta-vulgaris,s3://arcadia-noveltree/bench/inputs/medium/Beta-vulgaris.fasta,proteins,no,no,no,yes,no
+Chenopodium-quinoa,s3://arcadia-noveltree/bench/inputs/medium/Chenopodium-quinoa.fasta,proteins,yes,no,no,no,no
+Hordeum-vulgare,s3://arcadia-noveltree/bench/inputs/medium/Hordeum-vulgare.fasta,proteins,yes,no,no,no,no
+Brachypodium-distachyon,s3://arcadia-noveltree/bench/inputs/medium/Brachypodium-distachyon.fasta,proteins,yes,no,no,no,no
+Oryza-sativa,s3://arcadia-noveltree/bench/inputs/medium/Oryza-sativa.fasta,proteins,yes,no,no,no,no
+Lactuca-sativa,s3://arcadia-noveltree/bench/inputs/medium/Lactuca-sativa.fasta,proteins,yes,no,no,no,no
+Daucus-carota,s3://arcadia-noveltree/bench/inputs/medium/Daucus-carota.fasta,proteins,yes,no,no,no,no
+Manihot-esculenta,s3://arcadia-noveltree/bench/inputs/medium/Manihot-esculenta.fasta,proteins,yes,no,no,no,no
+Ceratopteris-richardii,s3://arcadia-noveltree/bench/inputs/medium/Ceratopteris-richardii.fasta,proteins,yes,no,no,no,no

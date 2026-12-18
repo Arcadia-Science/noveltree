@@ -377,6 +377,12 @@
                     "type": "string",
                     "description": "Run identifier label to apply to AWS Batch jobs for cost allocation. Defaults to NOVELTREE_RUN_ID if set, otherwise a timestamp.",
                     "fa_icon": "fas fa-tags"
+                },
+                "bench_set": {
+                    "type": "string",
+                    "description": "Benchmark set name, set by bench/run_bench.sh with -profile bench.",
+                    "fa_icon": "fas fa-stopwatch",
+                    "hidden": true
                 }
             }
         },
