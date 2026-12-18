@@ -81,3 +81,10 @@ def test_cli_compare(trace, tmp_path, capsys):
     assert cr.main([str(trace), "--compare", str(trace), "--json", str(out)]) == 0
     assert "| Estimated cost |" in capsys.readouterr().out
     assert json.loads(out.read_text())["compare"]["total"]["tasks"] == 5
+
+
+def test_missing_cpu_use_does_not_crash(tmp_path):
+    path = tmp_path / "trace.tsv"
+    path.write_text(HEADER + row(1, "NOVELTREE:X:ASTRAL_PRO3", "all", status="FAILED", exit_="132", cpu="-", rss="-"))
+    s = cr.summarize(cr.read_trace(path), {"vcpu": 1, "gb": 1, "head": 0}, None, None)
+    assert s["stages"]["ASTRAL_PRO3"]["cpu_efficiency"] == 0
