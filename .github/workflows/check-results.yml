@@ -62,9 +62,11 @@ jobs:
       - name: Run base and head
         run: |
           nextflow info > /dev/null
-          args=()
+          # Run containers as the runner's user so tasks can write into the results folders.
+          echo "docker.runOptions = '-u \$(id -u):\$(id -g)'" > "$GITHUB_WORKSPACE/ci.config"
+          args=(-c "$GITHUB_WORKSPACE/ci.config")
           if [[ "${{ matrix.variant }}" == zoogle ]]; then
-            args=(--reference_time_tree "$GITHUB_WORKSPACE/head/euk_test_data/reference_chronogram.nwk")
+            args+=(--reference_time_tree "$GITHUB_WORKSPACE/head/euk_test_data/reference_chronogram.nwk")
           fi
           set +e
           run_one() {  # name, extra profile. Launch inside the checkout: the test samplesheet uses relative paths.
