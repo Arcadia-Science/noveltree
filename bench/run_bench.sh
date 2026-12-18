@@ -50,7 +50,7 @@ if [[ -n $(git status --porcelain --untracked-files=no) ]]; then
   DIRTY="-dirty"
 fi
 
-RUN_ID="${SET}-${SHORT}${DIRTY}-$(date -u +%Y%m%dT%H%M%SZ)-$(LC_ALL=C tr -dc 'a-z0-9' </dev/urandom | head -c 4)"
+RUN_ID="${SET}-${SHORT}${DIRTY}-$(date -u +%Y%m%dT%H%M%SZ)-$(printf '%04x' $((RANDOM % 65536)))"
 LOCAL_ROOT=${BENCH_LOCAL_ROOT:-$REPO/bench-runs}
 S3_ROOT=${BENCH_S3_ROOT:-s3://arcadia-noveltree/bench/runs}
 RECORD_DIR="$LOCAL_ROOT/$RUN_ID"
