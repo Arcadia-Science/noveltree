@@ -1,0 +1,7 @@
+species,input_data,input_type,has_uniprot_ids,reference_proteome,filter_isoforms
+Homo-sapiens,s3://arcadia-noveltree/bench/inputs/six-species/Homo-sapiens.fasta.gz,proteins,yes,yes,no
+Mus-musculus,s3://arcadia-noveltree/bench/inputs/six-species/Mus-musculus.fasta.gz,proteins,yes,yes,no
+Danio-rerio,s3://arcadia-noveltree/bench/inputs/six-species/Danio-rerio.fasta.gz,proteins,yes,yes,no
+Drosophila-melanogaster,s3://arcadia-noveltree/bench/inputs/six-species/Drosophila-melanogaster.fasta.gz,proteins,yes,yes,no
+Saccharomyces-cerevisiae,s3://arcadia-noveltree/bench/inputs/six-species/Saccharomyces-cerevisiae.fasta.gz,proteins,yes,yes,no
+Neurospora-crassa,s3://arcadia-noveltree/bench/inputs/six-species/Neurospora-crassa.fasta.gz,proteins,yes,yes,no

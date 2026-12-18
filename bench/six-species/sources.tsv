@@ -1,0 +1,8 @@
+name	source
+Homo-sapiens	s3://arcadia-noveltree/runs/six-euk-full-20261204T184144Z/inputs/Homo-sapiens.fasta.gz
+Mus-musculus	s3://arcadia-noveltree/runs/six-euk-full-20261204T184144Z/inputs/Mus-musculus.fasta.gz
+Danio-rerio	s3://arcadia-noveltree/runs/six-euk-full-20261204T184144Z/inputs/Danio-rerio.fasta.gz
+Drosophila-melanogaster	s3://arcadia-noveltree/runs/six-euk-full-20261204T184144Z/inputs/Drosophila-melanogaster.fasta.gz
+Saccharomyces-cerevisiae	s3://arcadia-noveltree/runs/six-euk-full-20261204T184144Z/inputs/Saccharomyces-cerevisiae.fasta.gz
+Neurospora-crassa	s3://arcadia-noveltree/runs/six-euk-full-20261204T184144Z/inputs/Neurospora-crassa.fasta.gz
+reference_chronogram	s3://arcadia-noveltree/runs/six-euk-full-20261204T184144Z/validated-checkpoints-v2/species_trees/reference_chronogram/ref_chronogram.nwk

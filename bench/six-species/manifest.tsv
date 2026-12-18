@@ -1,0 +1,8 @@
+name	snapshot	bytes	etag	source
+Homo-sapiens	s3://arcadia-noveltree/bench/inputs/six-species/Homo-sapiens.fasta.gz	7740211	90bbb81def853de76e402571f730d27c	s3://arcadia-noveltree/runs/six-euk-full-20261204T184144Z/inputs/Homo-sapiens.fasta.gz
+Mus-musculus	s3://arcadia-noveltree/bench/inputs/six-species/Mus-musculus.fasta.gz	7988807	d7b8038c2559d48477c925ec185beaf5	s3://arcadia-noveltree/runs/six-euk-full-20261204T184144Z/inputs/Mus-musculus.fasta.gz
+Danio-rerio	s3://arcadia-noveltree/bench/inputs/six-species/Danio-rerio.fasta.gz	10659448	3c3586fe7e629f6b6a71a842ee159568-2	s3://arcadia-noveltree/runs/six-euk-full-20261204T184144Z/inputs/Danio-rerio.fasta.gz
+Drosophila-melanogaster	s3://arcadia-noveltree/bench/inputs/six-species/Drosophila-melanogaster.fasta.gz	4969187	e42ef152611facca2cdaa56bae60cf80	s3://arcadia-noveltree/runs/six-euk-full-20261204T184144Z/inputs/Drosophila-melanogaster.fasta.gz
+Saccharomyces-cerevisiae	s3://arcadia-noveltree/bench/inputs/six-species/Saccharomyces-cerevisiae.fasta.gz	2015105	4be8bb3040ad37339acbccf863ba8b48	s3://arcadia-noveltree/runs/six-euk-full-20261204T184144Z/inputs/Saccharomyces-cerevisiae.fasta.gz
+Neurospora-crassa	s3://arcadia-noveltree/bench/inputs/six-species/Neurospora-crassa.fasta.gz	3337240	8f630ba816fb503a2968dc35e1a50d3b	s3://arcadia-noveltree/runs/six-euk-full-20261204T184144Z/inputs/Neurospora-crassa.fasta.gz
+reference_chronogram	s3://arcadia-noveltree/bench/inputs/six-species/reference_chronogram.nwk	224	59c83e993cf11b85a9a63bb866f0215b	s3://arcadia-noveltree/runs/six-euk-full-20261204T184144Z/validated-checkpoints-v2/species_trees/reference_chronogram/ref_chronogram.nwk

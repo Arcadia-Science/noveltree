@@ -1,0 +1,13 @@
+name	source
+OG0000100/OG0000100_dated	s3://arcadia-noveltree/salty-ag/results/gene_family_trees/time_calibrated/OG0000100_dated.newick
+OG0000100/OG0000100_summary_statistics	s3://arcadia-noveltree/salty-ag/results/protein_properties/aa-summary-stats/per-family-summaries/aa-physical-properties/OG0000100_summary_statistics.csv
+OG0000100/OG0000100_orthologs	s3://arcadia-noveltree/salty-ag/results/orthology/OG0000100/OG0000100_orthologs.tsv
+OG0000100/OG0000100_paralogs	s3://arcadia-noveltree/salty-ag/results/orthology/OG0000100/OG0000100_paralogs.tsv
+OG0000041/OG0000041_dated	s3://arcadia-noveltree/salty-ag/results/gene_family_trees/time_calibrated/OG0000041_dated.newick
+OG0000041/OG0000041_summary_statistics	s3://arcadia-noveltree/salty-ag/results/protein_properties/aa-summary-stats/per-family-summaries/aa-physical-properties/OG0000041_summary_statistics.csv
+OG0000041/OG0000041_orthologs	s3://arcadia-noveltree/salty-ag/results/orthology/OG0000041/OG0000041_orthologs.tsv
+OG0000041/OG0000041_paralogs	s3://arcadia-noveltree/salty-ag/results/orthology/OG0000041/OG0000041_paralogs.tsv
+OG0000023/OG0000023_dated	s3://arcadia-noveltree/salty-ag/results/gene_family_trees/time_calibrated/OG0000023_dated.newick
+OG0000023/OG0000023_summary_statistics	s3://arcadia-noveltree/salty-ag/results/protein_properties/aa-summary-stats/per-family-summaries/aa-physical-properties/OG0000023_summary_statistics.csv
+OG0000023/OG0000023_orthologs	s3://arcadia-noveltree/salty-ag/results/orthology/OG0000023/OG0000023_orthologs.tsv
+OG0000023/OG0000023_paralogs	s3://arcadia-noveltree/salty-ag/results/orthology/OG0000023/OG0000023_paralogs.tsv
