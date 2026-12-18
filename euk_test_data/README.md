@@ -96,3 +96,10 @@ nextflow run . -profile test,docker --outdir tests/results --busco true
 ```
 
 This runs both shallow and broad taxonomic scale BUSCO analyses. BUSCO results are not used by downstream modules.
+
+## Reference time tree
+
+`reference_chronogram.nwk` is the TimeTree chronogram that the pipeline built for
+these six species (run `six-euk-full-20261204T184144Z`). Pass it with
+`--reference_time_tree` to run the Zoogle path on the test data without a live
+NCBI or TimeTree lookup, as the results-check CI job does.

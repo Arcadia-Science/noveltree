@@ -81,3 +81,20 @@ bench/snapshot_inputs.py snapshot bench/medium/sources.tsv \
 `snapshot` copies inside S3 and never overwrites a pinned file. To change a set,
 add a new set name rather than editing a pinned one, so old results stay
 comparable.
+
+## Repeatability
+
+Two runs of the same code on the same inputs should give the same results, so that
+any difference after a change is caused by the change. Known sources of run-to-run
+differences:
+
+| Source | Status |
+| --- | --- |
+| MAFFT L-INS-i/E-INS-i (families of 200 proteins or fewer) used two threads; its parallel refinement depends on thread timing. In two identical tiny runs, 26 of 46 alignments differed and every tree built on them changed branch lengths. | Fixed: MAFFT runs single-threaded on 1 CPU. Two concurrent tiny runs are now identical from preprocessing through gene trees. |
+| Zoogle permutation tests seed from `std::random_device` (`bin/zoogle/perm_test_*.cpp`, `centroid_species_perm_test.cpp`). | Open: needs a rebuilt Zoogle image. Until then, p-value columns are compared within permutation noise (`compare_runs.py --mode noise`). |
+| EMMA (families above 200 proteins) runs MAFFT `--add` with several threads. | Not yet measured; the tiny set has no family that large. First measured with two six-species runs. |
+
+The `Results check` CI workflow (`.github/workflows/check-results.yml`) runs the
+tiny test on a pull request's base and head and compares them: exactly for the core
+pipeline, and with permutation p-values allowed to move within noise for the
+Zoogle path (which uses `euk_test_data/reference_chronogram.nwk`).
