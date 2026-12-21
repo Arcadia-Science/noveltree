@@ -269,6 +269,7 @@ On AWS Batch, one worker fetches the selected S3 trees and protein-to-species ma
 | `aligner` | `"auto"` | MAFFT through 200 proteins, then NT-MAGUS-EMMA. Other options: `nt-magus-emma`, `adaptive` (MAFFT → NT-MAGUS-EMMA → FAMSA by family size), `witch`, `mafft`, `famsa` |
 | `align_tier1_max` | `200` | Max sequences for tier-1 MAFFT alignment; families above this enter the next adaptive tier |
 | `align_tier2_max` | `50000` | Max sequences for tier-2 NT-MAGUS-EMMA alignment; families above this use FAMSA in adaptive mode |
+| `immediate_fallback` | `false` | Send a family to FAMSA as soon as MAFFT or NT-MAGUS-EMMA fails its last attempt. By default a failed family waits until every family of its tier has finished. Alignments are the same either way; a task killed by the scheduler still waits |
 | `mafft_mode` | `"linsi"` | MAFFT algorithm for tier-1. Options: `einsi` (E-INS-i, conserved motifs) or `linsi` (L-INS-i, local pairwise alignment) |
 | `msa_trimmer` | `"clipkit"` | Trimming method. Options: `clipkit`, `cialign`, `none` |
 | `min_ungapped_length` | `50` | Minimum ungapped length of cleaned/trimmed alignments |

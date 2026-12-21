@@ -179,9 +179,18 @@ workflow INFER_GENE_TREES {
         NT_MAGUS_EMMA(routed_alignments.tier2, 'emma')
         FAMSA_TIER3(routed_alignments.tier3, 'famsa')
 
-        // A primary aligner that exhausts its retry emits no alignment. Send its
-        // original inputs to FAMSA. Postprocessing failures stop the run.
-        tier1_produced = MAFFT_TIER1.out.msas.map { meta, aln -> [meta.og, true] }
+        // With --immediate_fallback, a primary aligner's last attempt reports its failure
+        // as an output, and the family goes to FAMSA at once.
+        reported_failures = MAFFT_TIER1.out.primary_failed.mix(NT_MAGUS_EMMA.out.primary_failed)
+        reported_inputs = reported_failures.map { meta, event -> [meta.og] }
+            .join(routed_alignments.tier1.mix(routed_alignments.tier2)
+                .map { meta, fasta, family_map -> [meta.og, meta, fasta, family_map] })
+            .map { og, meta, fasta, family_map -> [meta, fasta, family_map] }
+
+        // A primary aligner that exhausts its retry without reporting emits nothing. Its
+        // family is found once every family of its tier has finished, then sent to FAMSA.
+        // Postprocessing failures stop the run.
+        tier1_produced = MAFFT_TIER1.out.msas.mix(MAFFT_TIER1.out.primary_failed).map { meta, out -> [meta.og, true] }
         newly_failed_tier1 = routed_alignments.tier1
             .map { meta, fasta, family_map -> [meta.og, true] }
             .join(tier1_produced, remainder: true)
@@ -190,7 +199,7 @@ workflow INFER_GENE_TREES {
             .join(routed_alignments.tier1.map { meta, fasta, family_map -> [meta.og, meta, fasta, family_map] })
             .map { og, meta, fasta, family_map -> [meta, fasta, family_map] }
 
-        tier2_produced = NT_MAGUS_EMMA.out.msas.map { meta, aln -> [meta.og, true] }
+        tier2_produced = NT_MAGUS_EMMA.out.msas.mix(NT_MAGUS_EMMA.out.primary_failed).map { meta, out -> [meta.og, true] }
         newly_failed_tier2 = routed_alignments.tier2
             .map { meta, fasta, family_map -> [meta.og, true] }
             .join(tier2_produced, remainder: true)
@@ -199,14 +208,17 @@ workflow INFER_GENE_TREES {
             .join(routed_alignments.tier2.map { meta, fasta, family_map -> [meta.og, meta, fasta, family_map] })
             .map { og, meta, fasta, family_map -> [meta, fasta, family_map] }
 
-        fallback_inputs = newly_failed_tier1.mix(newly_failed_tier2, routed_alignments.previous_fallback)
+        detected_inputs = newly_failed_tier1.mix(newly_failed_tier2, routed_alignments.previous_fallback)
+        fallback_inputs = reported_inputs.mix(detected_inputs)
         FAMSA_FALLBACK(fallback_inputs, 'famsa')
-        fallback_rows = fallback_inputs.map { meta, fa, mapping -> meta.og }
-            .mix(routed_alignments.cached.filter { meta, saved, fallback -> fallback }.map { meta, saved, fallback -> meta.og })
-            .map { family ->
-                def event = root.resolve("alignments/fallback_events/${family}.tsv")
-                event.exists() ? event.text.trim() : "${family}\tunknown\tprimary failure details unavailable"
-            }
+        // Reported failures carry their event; it may not be published yet.
+        fallback_rows = reported_failures.map { meta, event -> event.text.trim() }
+            .mix(detected_inputs.map { meta, fa, mapping -> meta.og }
+                .mix(routed_alignments.cached.filter { meta, saved, fallback -> fallback }.map { meta, saved, fallback -> meta.og })
+                .map { family ->
+                    def event = root.resolve("alignments/fallback_events/${family}.tsv")
+                    event.exists() ? event.text.trim() : "${family}\tunknown\tprimary failure details unavailable"
+                })
 
         ch_property_tables = MAFFT_TIER1.out.summary_stats.mix(NT_MAGUS_EMMA.out.summary_stats,
             FAMSA_TIER3.out.summary_stats, FAMSA_FALLBACK.out.summary_stats)

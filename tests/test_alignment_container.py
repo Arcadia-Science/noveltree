@@ -121,3 +121,60 @@ def test_emma_memory_requests(tmp_path):
         "request small 1 4096", "request long 2 24576", "request medium 1 30720",
         "request large 1 61440", "request capped 1 65536", "request extreme 1 48128",
     }
+
+
+def test_immediate_fallback_does_not_wait_for_the_tier(tmp_path):
+    """A failed MAFFT family reaches FAMSA before a slow MAFFT family finishes, with the same results."""
+    import csv
+
+    fixtures = tmp_path / 'families'
+    fixtures.mkdir()
+    sequences = (INTEGRATION / 'fixtures/OGwitch.fa').read_text().splitlines()[1::2]
+    for family in ('OGfails', 'OGslow', 'OGquick'):
+        with (fixtures / f'{family}.fa').open('w') as fasta, (fixtures / f'{family}.map.link').open('w') as mapping:
+            for i in range(6):
+                fasta.write(f'>S{i}_p\n{sequences[i % len(sequences)]}\n')
+                mapping.write(f'S{i}_p\tS{i}\n')
+    # A real MAFFT failure inside the container on both attempts, and a primary job that takes 40 s.
+    timing = tmp_path / 'timing.config'
+    timing.write_text("""
+        process {
+            withName: 'MAFFT_TIER1' {
+                containerOptions = { task.tag == 'OGfails' ? '-e MAFFT_BINARIES=/nonexistent' : '' }
+                beforeScript = { task.tag == 'OGslow' ? 'sleep 40' : 'true' }
+            }
+        }
+        trace.fields = 'name,tag,status,exit,submit,start,complete'
+        trace.raw = true
+    """)
+    runs = {}
+    for mode, extra in (('waits', []), ('immediate', ['--immediate_fallback'])):
+        launch = tmp_path / mode
+        launch.mkdir()
+        out = launch / 'out'
+        args = ['-c', str(INTEGRATION / 'alignment.config'), '-c', str(timing), '--fixtures', str(fixtures),
+                '--aligner', 'auto', '--align_tier1_max', '6', '--msa_trimmer', 'none',
+                '-with-trace', str(launch / 'trace.tsv'), *extra]
+        invoke(launch, 'alignments.nf', out, args)
+        with (launch / 'trace.tsv').open() as handle:
+            rows = {row['name'].split(':')[-1]: row for row in csv.DictReader(handle, delimiter='\t')
+                    if row['status'] == 'COMPLETED'}
+        runs[mode] = out, rows
+
+    for mode, (out, rows) in runs.items():
+        slow_done = int(rows['MAFFT_TIER1 (OGslow)']['complete'])
+        fallback_start = int(rows['FAMSA_FALLBACK (OGfails)']['start'])
+        if mode == 'immediate':
+            assert fallback_start < slow_done
+        else:
+            assert fallback_start >= slow_done
+        assert (out / 'alignments/fallback_events/OGfails.tsv').read_text() == \
+            'OGfails\tMAFFT\tfailed after 2 attempt(s), exit 1\n'
+
+    # Same published alignments, event and summary either way.
+    waits, immediate = runs['waits'][0], runs['immediate'][0]
+    published = sorted(p.relative_to(waits) for p in (waits / 'alignments').rglob('*') if p.is_file())
+    assert published == sorted(p.relative_to(immediate) for p in (immediate / 'alignments').rglob('*') if p.is_file())
+    assert all((waits / p).read_bytes() == (immediate / p).read_bytes() for p in published)
+    assert (immediate / 'alignments/original/OGfails_famsa.fa').stat().st_size
+    assert not (immediate / 'alignments/original/OGfails_linsi.fa').exists()
