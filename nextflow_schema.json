@@ -398,6 +398,27 @@
                     "description": "Enable Zoogle physicochemical protein distance analysis.",
                     "fa_icon": "fas fa-flask"
                 },
+                "zoogle_bundle_size": {
+                    "type": "integer",
+                    "default": 1,
+                    "minimum": 1,
+                    "description": "Families scored per Zoogle job. 1 runs one job per family; larger values score small families together to save container start-up and idle time.",
+                    "fa_icon": "fas fa-layer-group"
+                },
+                "zoogle_bundle_max_proteins": {
+                    "type": "integer",
+                    "default": 1000,
+                    "minimum": 1,
+                    "description": "Families with more proteins than this are always scored in their own Zoogle job.",
+                    "fa_icon": "fas fa-ruler"
+                },
+                "zoogle_max_forks": {
+                    "type": "integer",
+                    "default": 0,
+                    "minimum": 0,
+                    "description": "Most Zoogle scoring jobs running at once. 0 means no limit.",
+                    "fa_icon": "fas fa-hand-paper"
+                },
                 "simplified": {
                     "type": "boolean",
                     "default": true,

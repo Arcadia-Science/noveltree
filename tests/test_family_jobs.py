@@ -131,3 +131,44 @@ def test_enable_zoogle_on_plain_relaunch(tmp_path, family_args):
     assert "BACKFILL_PROTEIN_PROPERTIES (family)" in relaunch()
     assert {p: p.read_bytes() for p in tables} == tables
     assert "BACKFILL_PROTEIN_PROPERTIES (family)" not in relaunch()
+
+
+@CONTAINER_TESTS
+def test_bundled_zoogle_matches_single_family_jobs(tmp_path):
+    """Scoring two families in one bundle gives the same results as one job per family."""
+    species = tmp_path / "species.nwk"
+    species.write_text("(((A:4,B:4):4,(C:4,D:4):4):8,((E:4,F:4):4,(G:4,H:4):4):8);\n")
+    rows = ["family\tproteins\tlongest\tfasta\tmapping"]
+    for family in ("famA", "famB"):
+        fasta = tmp_path / f"{family}.fa"
+        fasta.write_bytes((INTEGRATION / "fixtures/OGwitch.fa").read_bytes())
+        mapping = tmp_path / f"{family}.map"
+        mapping.write_text("".join(f"{s}_p\t{s}\n" for s in "ABCDEFGH"))
+        rows.append(f"{family}\t8\t60\t{fasta}\t{mapping}")
+    manifest = tmp_path / "families.tsv"
+    manifest.write_text("\n".join(rows) + "\n")
+    args = ["-c", str(INTEGRATION / "family_jobs.config"), "--dated_species_tree", str(species),
+            "--family_manifest", str(manifest)]
+
+    outputs = {}
+    for name, extra in (("single", []), ("bundled", ["--zoogle_bundle_size", "2"])):
+        launch = tmp_path / name
+        launch.mkdir()
+        trace = launch / "trace.tsv"
+        invoke(launch, "family_jobs.nf", launch / "results", [*args, *extra, "-with-trace", str(trace)])
+        with trace.open() as handle:
+            names = [row["name"].split(":")[-1] for row in csv.DictReader(handle, delimiter="\t")]
+        scoring = sorted(n for n in names if n.startswith("ZOOGLE_ANALYSIS"))
+        outputs[name] = launch / "results/zoogle"
+        if name == "single":
+            assert scoring == ["ZOOGLE_ANALYSIS (famA)", "ZOOGLE_ANALYSIS (famB)"]
+        else:
+            assert len(scoring) == 1 and scoring[0].startswith("ZOOGLE_ANALYSIS_BUNDLE (fam")
+
+    # Permutation p-values are not seeded yet, so compare only the outputs that repeat exactly.
+    for family in ("famA", "famB"):
+        for pattern in ("phylo-corrected-data/{}_phylo_corr_dat.tsv", "protein-dist-mats/{}_protein_dists.tsv",
+                        "protein-phylo-dist-mats/{}_phylo_dists.tsv", "centroid-dists/{}_centroid_dists.tsv"):
+            single = (outputs["single"] / pattern.format(family)).read_bytes()
+            assert single and single == (outputs["bundled"] / pattern.format(family)).read_bytes()
+        assert (outputs["bundled"] / f"centroid-summary-tables/{family}_centroid_summary_table.tsv").stat().st_size

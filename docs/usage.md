@@ -231,6 +231,9 @@ Alternatively, you can use the test dataset provided by Arcadia Science [here](h
 | `ref_species` | `Homo-sapiens` | Reference species for distance comparisons. Set to `'none'` for centroid-only analysis. Must match a samplesheet species name (format: `Genus-species`). Underscores and spaces are auto-converted to hyphens |
 | `ncbi_email` | — | Email for NCBI Entrez queries. Required for zoogle mode when `reference_time_tree` is not provided |
 | `reference_time_tree` | — | Path to a reference time-calibrated tree (Newick). If not provided in zoogle mode, a chronogram is auto-built from TimeTree.org |
+| `zoogle_bundle_size` | `1` | Families scored per Zoogle job. `1` runs one job per family. Larger values score small families together, one R process per family, to save container start-up and idle time. Results are the same; a family that fails inside a bundle is scored again in its own job with the usual retries |
+| `zoogle_bundle_max_proteins` | `1000` | Families with more proteins than this are always scored in their own Zoogle job |
+| `zoogle_max_forks` | `0` | Most Zoogle scoring jobs running at once; `0` means no limit |
 | `test_run` | `false` | Restrict analysis to gene families containing all species for fast smoke testing |
 | `test_run_mcl` | `false` | Enable MCL inflation parameter testing on species with UniProt accessions. When false, uses `--mcl_inflation` directly |
 | `preprocess` | `false` | Enable built-in proteome preprocessing (TransDecoder, isoform filtering, min length, redundancy removal) |

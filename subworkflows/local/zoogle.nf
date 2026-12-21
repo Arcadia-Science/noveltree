@@ -5,7 +5,7 @@
 include { eligiblePropertyTables } from '../../modules/local/protein_properties'
 include { TIME_CALIBRATE_SPECIES_TREE } from '../../modules/local/time_calibrate_species_tree'
 include { DATE_GENE_FAMILY_TREES; successfullyDatedTrees; datingInputs } from '../../modules/local/date_gene_family_trees'
-include { ZOOGLE_ANALYSIS             } from '../../modules/local/zoogle_analysis'
+include { ZOOGLE_ANALYSIS; ZOOGLE_ANALYSIS_BUNDLE; zoogleMemoryTier; zoogleStored } from '../../modules/local/zoogle_analysis'
 
 workflow ZOOGLE {
     take:
@@ -59,8 +59,53 @@ workflow ZOOGLE {
         .map { og, meta, tree, props, ortho, para ->
             [meta, tree, props, ortho, para] }
 
-    ZOOGLE_ANALYSIS(ch_zoogle_with_rels, ref_species)
+    ZOOGLE_SCORING(ch_zoogle_with_rels, ref_species)
 
     emit:
     calibrated_tree = dated_species
+}
+
+//
+// Score each family with Zoogle. By default every family is its own job. With
+// --zoogle_bundle_size N above 1, families of up to --zoogle_bundle_max_proteins
+// proteins are scored N at a time in one job, grouped by memory tier; larger
+// families, and any family that fails inside a bundle, are scored on their own.
+//
+workflow ZOOGLE_SCORING {
+    take:
+    families     // [ val(meta), path(tree), path(props), path(orthologs), path(paralogs) ]
+    ref_species  // string value
+
+    main:
+    def bundle_size = (params.zoogle_bundle_size ?: 1) as int
+    if (bundle_size <= 1) {
+        ZOOGLE_ANALYSIS(families, ref_species)
+    } else {
+        // Bundles publish instead of using storeDir, so skip families that are already scored the same way storeDir would.
+        def routed = families
+            .filter { meta, tree, props, orthologs, paralogs -> !zoogleStored(meta.og) }
+            .branch { meta, tree, props, orthologs, paralogs ->
+                bundled: ((meta.n_seq ?: 0) as long) <= ((params.zoogle_bundle_max_proteins ?: 1000) as long)
+                alone: true
+            }
+
+        bundles = routed.bundled
+            .map { meta, tree, props, orthologs, paralogs ->
+                [zoogleMemoryTier((meta.n_seq ?: 0) as long), meta, tree, props, orthologs, paralogs] }
+            .groupTuple(size: bundle_size, remainder: true)
+            .map { tier, metas, trees, props, orthologs, paralogs ->
+                ["${metas[0].og}+${metas.size() - 1}", metas, trees, props, orthologs, paralogs] }
+
+        ZOOGLE_ANALYSIS_BUNDLE(bundles, ref_species)
+
+        failed = ZOOGLE_ANALYSIS_BUNDLE.out.status.flatMap { bundle_id, status ->
+            status.readLines().drop(1).collect { it.split('\t') }.findAll { it[1] != '0' }.collect { [it[0]] }
+        }
+        rescored = routed.bundled
+            .map { meta, tree, props, orthologs, paralogs -> [meta.og, meta, tree, props, orthologs, paralogs] }
+            .join(failed)
+            .map { og, meta, tree, props, orthologs, paralogs -> [meta, tree, props, orthologs, paralogs] }
+
+        ZOOGLE_ANALYSIS(routed.alone.mix(rescored), ref_species)
+    }
 }
