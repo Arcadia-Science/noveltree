@@ -17,3 +17,13 @@ output "small_driver_instance_id" {
   description = "The optional smaller driver, when enabled."
   value       = var.small_driver_enabled ? aws_instance.small_driver[0].id : null
 }
+
+output "driver_job_definition" {
+  description = "Job definition used by infra/launcher/noveltree-run."
+  value       = var.launcher_enabled ? aws_batch_job_definition.driver[0].name : null
+}
+
+output "driver_job_queue" {
+  description = "Small On-Demand queue for drivers, when enabled."
+  value       = var.launcher_driver_ce_enabled ? aws_batch_job_queue.driver[0].name : null
+}

@@ -151,3 +151,34 @@ variable "bench_nvme_max_vcpus" {
   type        = number
   default     = 710
 }
+
+# ---- Launcher: the Nextflow driver as a Batch job (off by default) ----
+
+variable "launcher_enabled" {
+  description = "Create the Batch job definition and job role that run the Nextflow driver as a Batch job (infra/launcher)."
+  type        = bool
+  default     = false
+}
+
+variable "launcher_image" {
+  description = "Driver image built from infra/launcher/Dockerfile and pushed by a person. Unset: arcadiascience/noveltree-driver:<nextflow_version> in the account's ECR registry."
+  type        = string
+  default     = null
+}
+
+variable "launcher_vcpus" {
+  type    = number
+  default = 4
+}
+
+variable "launcher_memory_mib" {
+  description = "Container memory. The JVM heap is capped at 12 GiB inside it."
+  type        = number
+  default     = 15360
+}
+
+variable "launcher_driver_ce_enabled" {
+  description = "Create a small On-Demand compute environment and queue just for drivers (m6i/m6a xlarge-2xlarge) instead of using the r6a/r6i On-Demand queue."
+  type        = bool
+  default     = false
+}
