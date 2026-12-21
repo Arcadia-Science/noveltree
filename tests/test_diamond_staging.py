@@ -299,10 +299,15 @@ def test_grouped_searches_match_one_job_per_pair(tmp_path):
     assert not checkpoint.exists()
 
 
-def write_related_proteomes(directory, species, seed=31):
-    """Distinct proteomes per species, each a mutated copy of shared ancestors, so searches find hits."""
+def write_related_proteomes(directory, species, seed=31, families=40):
+    """Distinct proteomes per species, each a mutated copy of shared ancestors, so searches find hits.
+
+    OrthoFinder fits bit score against the product of query and hit lengths for every species
+    pair before clustering, so the ancestors vary in length and there are enough of them for
+    that fit and for MCL to recover one orthogroup per ancestor.
+    """
     rng = random.Random(seed)
-    ancestors = ["".join(rng.choices("ACDEFGHIKLMNPQRSTVWY", k=150)) for _ in range(4)]
+    ancestors = ["".join(rng.choices("ACDEFGHIKLMNPQRSTVWY", k=rng.randint(80, 400))) for _ in range(families)]
     directory.mkdir()
     for name in species:
         rng_species = random.Random(f"{seed}-{name}")
@@ -310,7 +315,7 @@ def write_related_proteomes(directory, species, seed=31):
                             for a in ancestor) for ancestor in ancestors]
         (directory / f"{name}.fa").write_text("".join(f">{name}_{i}\n{seq}\n" for i, seq in enumerate(proteins)))
         (directory / f"{name}.protein_map.tsv").write_text(
-            "species\tcanonical_protein_id\n" + "".join(f"{name}\t{name}_{i}\n" for i in range(4)))
+            "species\tcanonical_protein_id\n" + "".join(f"{name}\t{name}_{i}\n" for i in range(families)))
     (directory / "samples.csv").write_text("species\n" + "\n".join(species) + "\n")
 
 
