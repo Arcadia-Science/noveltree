@@ -262,6 +262,12 @@
                     "default": 200,
                     "description": "Maximum sequences for tier-1 MAFFT alignment. Families above this enter the next alignment tier in auto and adaptive modes."
                 },
+                "immediate_fallback": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Send a family to FAMSA as soon as its primary aligner (MAFFT or NT-MAGUS-EMMA) fails its last attempt. By default a failed family waits until every family of its tier has finished. Alignments are the same either way.",
+                    "fa_icon": "fas fa-forward"
+                },
                 "align_tier2_max": {
                     "type": "integer",
                     "default": 50000,

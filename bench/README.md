@@ -104,6 +104,8 @@ The same workflow also checks resuming. It runs the tiny test on the base, resum
 that run with the base's own code as a control, then resumes it with the head's
 code. With every new setting off, the head must not run any task that the control
 did not. Nextflow's task cache key includes the source text of a process's
-`script:` block, not only the command it renders, so even an unused `def` there
-makes every task of that process run again. A change that needs different script
-text belongs in a new process, used only when its setting is on.
+`script:` block (not only the command it renders) and the `bin/` scripts the
+task calls, so even an unused `def` there, or a comment added to a called
+script, makes every task of that process run again. A change that needs a
+different script belongs in a new process or a new `bin/` script, used only
+when its setting is on.
