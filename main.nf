@@ -94,6 +94,7 @@ include { INFER_GENE_TREES as REMAINING_GENE_FAMILIES    } from './subworkflows/
 include { RECONCILE_TREES                                } from './subworkflows/local/reconcile_trees'
 include { RECONCILIATION_SUMMARIES                       } from './subworkflows/local/reconciliation_summaries'
 include { BUILD_REFERENCE_CHRONOGRAM                     } from './modules/local/build_reference_chronogram'
+include { startRunRecord; recordContainers; finishRunRecord } from './subworkflows/local/run_record'
 
 if (params.zoogle) {
     include { ZOOGLE } from './subworkflows/local/zoogle'
@@ -103,6 +104,13 @@ if (params.busco) {
     include { BUSCO as BUSCO_SHALLOW } from './modules/nf-core-modified/busco'
     include { BUSCO as BUSCO_BROAD   } from './modules/nf-core-modified/busco'
 }
+
+// Opt-in with --run_id: check this run's folders, claim its results folder and start
+// pipeline_info/run_record.json before any task runs.
+if (params.run_root && !params.run_id) {
+    exit 1, '--run_root needs --run_id'
+}
+def run_record = params.run_id ? startRunRecord() : null
 
 /*
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -238,6 +246,9 @@ workflow NOVELTREE {
 //
 workflow {
     NOVELTREE()
+    if (run_record) {
+        recordContainers(run_record)
+    }
 }
 
 /*
@@ -246,6 +257,13 @@ workflow {
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 */
 workflow.onComplete {
+    if (run_record) {
+        try {
+            finishRunRecord(run_record)
+        } catch (Exception e) {
+            log.warn "Could not finish the run record: ${e.message}"
+        }
+    }
     if (params.email || params.email_on_fail) {
         NfcoreTemplate.email(workflow, params, summary_params, projectDir, log)
     }

@@ -44,6 +44,18 @@
                     "description": "The output directory where the results will be saved. Use absolute paths when specifying S3 URIs. No trailing / please.",
                     "fa_icon": "fas fa-folder-open"
                 },
+                "run_id": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$",
+                    "description": "Name of this run. Refuses a results folder that belongs to another run, writes pipeline_info/run_record.json (code, versions, settings, container images) and, with --run_root, gives the run its own results and work folders. Unset keeps today's behaviour.",
+                    "fa_icon": "fas fa-fingerprint"
+                },
+                "run_root": {
+                    "type": "string",
+                    "format": "directory-path",
+                    "description": "Folder holding one subfolder per run. With --run_id, results go to <run_root>/<run_id>/results and the work directory to <run_root>/<run_id>/work; leave out --outdir and -work-dir.",
+                    "fa_icon": "fas fa-folder-tree"
+                },
                 "busco_lineages_path": {
                     "type": "string",
                     "format": "file-path",
@@ -399,7 +411,7 @@
                 },
                 "cost_run_id": {
                     "type": "string",
-                    "description": "Run identifier label to apply to AWS Batch jobs for cost allocation. Defaults to NOVELTREE_RUN_ID if set, otherwise a timestamp.",
+                    "description": "Run identifier label to apply to AWS Batch jobs for cost allocation. Defaults to --run_id if set, then NOVELTREE_RUN_ID, otherwise a timestamp.",
                     "fa_icon": "fas fa-tags"
                 },
                 "bench_set": {

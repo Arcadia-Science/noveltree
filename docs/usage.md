@@ -228,6 +228,8 @@ Alternatively, you can use the test dataset provided by Arcadia Science [here](h
 |-----------|---------|-------------|
 | `input` | — | Complete filepath to input samplesheet (local path, S3 URI, or URL) |
 | `outdir` | `results` | Output directory path |
+| `run_id` | — | Name of this run. Refuses a results folder that belongs to another run and writes `pipeline_info/run_record.json`. See [Separate runs and run records](#separate-runs-and-run-records) |
+| `run_root` | — | With `--run_id`, results go to `<run_root>/<run_id>/results` and the work directory to `<run_root>/<run_id>/work`. Leave out `--outdir` and `-work-dir` |
 | `ref_species` | `Homo-sapiens` | Reference species for distance comparisons. Set to `'none'` for centroid-only analysis. Must match a samplesheet species name (format: `Genus-species`). Underscores and spaces are auto-converted to hyphens |
 | `ncbi_email` | — | Email for NCBI Entrez queries. Required for zoogle mode when `reference_time_tree` is not provided |
 | `reference_time_tree` | — | Path to a reference time-calibrated tree (Newick). If not provided in zoogle mode, a chronogram is auto-built from TimeTree.org |
@@ -394,6 +396,49 @@ To add Zoogle to an existing run, relaunch with `--zoogle`, the same `--outdir` 
 Alignment, trimming and protein properties share one worker under `auto`, `adaptive` and `nt-magus-emma`. Explicit single-aligner routes retain the standalone trimmer and properties tasks. Property calculations use the original residues of proteins retained by alignment QC. If a trimming or properties subprocess is killed, the primary alignment worker retries once. Persistent postprocessing errors stop the workflow. Custom worker images supplied through `--family_alignment_container` (MAFFT/FAMSA) or `--nt_magus_emma_container` must include the requested trimmer and, for Zoogle, the protein-property dependencies.
 
 IQ-TREE prepares reconciliation inputs after a successful search or fixed-topology support calculation. FastTree's native topology remains a checkpoint. Each Treerecs task writes the family’s events, pair tables and profile rows before fitting substitution lengths. An ordinary fit failure publishes those biological results and a fit status. A killed worker retries the whole family. Dating consumes successfully fitted trees, and Zoogle scoring consumes dated trees with eligible properties.
+
+## Separate runs and run records
+
+`storeDir` reuses any file already in the results folder, even one left by a different run, so two runs that share a results folder can mix results without warning. `--run_id` keeps runs apart and records how each one ran. It is off by default; without it nothing changes.
+
+```bash
+nextflow run . -profile arcadia \
+  --input samplesheet.csv \
+  --run_root s3://bucket/projects/plants \
+  --run_id plants-2026-12-21
+```
+
+With `--run_id` and `--run_root`:
+
+- Results go to `<run_root>/<run_id>/results` and the work directory to `<run_root>/<run_id>/work`. Leave out `--outdir` and `-work-dir`. A launch that sets either one somewhere else is refused.
+- The results folder belongs to the run: `pipeline_info/run_id.txt` names it. A launch with another run ID that points at this folder is refused, and so is a run ID pointed at a folder that already holds results from a run without one.
+- A plain relaunch or a `-resume` with the same run ID continues the run as before. `-resume` must pick one of this run's own sessions.
+- On AWS, the `RunId` cost label (`--cost_run_id`) defaults to the run ID.
+
+With `--outdir` instead of `--run_root`, the ownership check and the record still apply; give the run its own `-work-dir`.
+
+Nextflow keeps its resume cache in the launch folder (`.nextflow/`). A bare `-resume` picks the latest session started from that folder, which may belong to another run; NovelTree then refuses the launch. Resume with the session ID from the record: `-resume <launch.session_id>`.
+
+The record, `pipeline_info/run_record.json`, is written when the run starts, before any task, and completed when it ends:
+
+- `run_id`, `run_root`, `results`, `work_dir` and `status` (`running`, `succeeded` or `failed`).
+- `launch`: session ID, run name, command line, profile, launch and project folders, start and end times, exit status, error message and task counts.
+- `pipeline`: repository, revision, commit, and whether tracked files differed from the commit (`dirty`), with the changed and untracked file names. The changes themselves are not copied, so commit them before a run you want to repeat exactly.
+- `nextflow` (version and build), `java`, `os`, and the started `plugins` with their versions.
+- `params`: every parameter as the run resolved it.
+- `config_files`: the path and SHA-256 of each config file Nextflow read. `config`: Nextflow's resolved configuration as config text; settings evaluated per task appear as their source.
+- `containers`: the image each process uses, with the Docker registry prefix applied. `pinned` is `true` for an image named by digest (`@sha256:`), which cannot change, and `false` for a tag, which can later point at a different image. An image that depends on each task's own inputs is marked as chosen per task; none does in the default or Zoogle workflow.
+- `launches`: one entry per launch of this run, with its session, times, status and commit. A relaunch from a different commit or with uncommitted changes logs a warning, because the results folder may then mix outputs of different code.
+
+Secrets are replaced by `[REDACTED]`: values of settings whose names suggest a credential (passwords, tokens, secret, access and API keys, webhook URLs such as `--hook_url`), and AWS access key IDs, GitHub tokens and `user:password@` in URLs wherever they appear.
+
+To repeat a run, check out `pipeline.commit`, set `NXF_VER` to `nextflow.version`, and launch `launch.command_line` with config files whose SHA-256 match, under a new run ID.
+
+Limits:
+
+- On S3, claiming a results folder is not atomic. A launch writes its run ID, waits 5 seconds and reads it back; only the launch whose ID remains goes on.
+- Nextflow creates its report files before NovelTree can check the folder, so a refused launch leaves its own report files, named with its run ID, in `pipeline_info/`.
+- Launches without `--run_id` are not checked.
 
 ## Pipeline steps
 

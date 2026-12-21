@@ -80,6 +80,8 @@ case $SET in
   *) echo "Unknown benchmark set: $SET" >&2; usage 1 ;;
 esac
 CMD+=(--outdir "$OUTDIR" -work-dir "$WORKDIR")
+# Whole-pipeline sets also claim their results folder and write pipeline_info/run_record.json.
+case $SET in tiny|six-species|medium) CMD+=(--run_id "$RUN_ID") ;; esac
 CMD+=(${EXTRA[@]+"${EXTRA[@]}"})
 
 mkdir -p "$RECORD_DIR"

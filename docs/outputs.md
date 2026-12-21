@@ -136,6 +136,7 @@ GeneRax runs retain their existing `reconciliations/generax_per_species/` layout
 - `execution_report_*.html`: Detailed execution report with resource usage statistics.
 - `execution_trace_*.txt`: Tab-separated file with detailed metrics for each task.
 - `pipeline_dag_*.html`: Directed acyclic graph visualization of the workflow.
+- `run_record.json` and `run_id.txt` (only with `--run_id`): the run's record and the ID of the run that owns this results folder. See [Separate runs and run records](usage.md#separate-runs-and-run-records).
 
 ### NCBI input reports
 
