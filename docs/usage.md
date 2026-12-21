@@ -237,6 +237,7 @@ Alternatively, you can use the test dataset provided by Arcadia Science [here](h
 | `zoogle_scoring_container` | — | Zoogle scoring image. Defaults to the Zoogle 1.3.1 image pinned in `modules/local/zoogle_analysis.nf`. Use it to try a scoring image built from `docker/zoogle/Dockerfile.scoring`, or to roll back |
 | `test_run` | `false` | Restrict analysis to gene families containing all species for fast smoke testing |
 | `diamond_targets_per_job` | `1` | Target species searched per DIAMOND job for each query species. `1` runs one job per species pair. Larger values submit fewer, longer jobs, one DIAMOND command per pair with the same threads and options, so the hits are the same. Each job's time limit scales with its number of targets. Not available with `--keep_diamond_pairs` |
+| `diamond_search_cache` | — | Folder (local or `s3://`) where DIAMOND searches are kept for later runs. A run reuses a stored search only when both species' proteins, the OrthoFinder and DIAMOND versions and the search options all match, so adding one species to a set searches only the new pairs. Species numbering may change between runs. Not available with `--keep_diamond_pairs` |
 | `test_run_mcl` | `false` | Enable MCL inflation parameter testing on species with UniProt accessions. When false, uses `--mcl_inflation` directly |
 | `preprocess` | `false` | Enable built-in proteome preprocessing (TransDecoder, isoform filtering, min length, redundancy removal) |
 | `simplified` | `true` | Enable simplified mode (skip BUSCO and supplementary per-family GeneRax) |
@@ -466,6 +467,7 @@ process {
 - `--ultra-sensitive`: Specified in [`conf/modules.config`](../conf/modules.config). By default, sequence similarity is assessed using the most sensitive (albeit slowest) method.
 - Once a query species has hits files for every target, NovelTree bundles them while other queries can continue. Resuming reuses verified bundles and any finished pairs from incomplete queries. For direct access to loose pair files, set `--keep_diamond_pairs` when starting the run.
 - `--diamond_targets_per_job N` runs up to N searches of one query species per job. Finished pairs are kept in the same per-query checkpoint folder as single-pair jobs, so a relaunch reuses them whichever setting wrote them.
+- `--diamond_search_cache <folder>` keeps every new search in a shared folder, keyed by the two species' proteins (as OrthoFinder prepared them, without species numbers), the OrthoFinder and DIAMOND versions and the search options. Later runs with this setting unpack matching searches under their own species numbers instead of searching again. Searches from runs without the setting are not added.
 - [Diamond documentation](https://github.com/bbuchfink/diamond/wiki)
 
 #### 4. [`ORTHOFINDER_MCL`](../modules/local/orthofinder_mcl.nf):

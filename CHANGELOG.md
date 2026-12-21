@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - Opt-in `--treepl_seed` sets treePL's random seed when dating the species tree. By default treePL seeds from the clock, so runs that start dating in different seconds can give slightly different chronograms, and the dated gene trees and Zoogle scores that follow them.
+- Opt-in DIAMOND search cache: `--diamond_search_cache <folder>` keeps each species-pair search in a folder shared between runs, keyed by both species' proteins, the OrthoFinder and DIAMOND versions and the search options. A run reuses a stored search only when every part matches, so adding a species searches only the new pairs. Hits are the same as a fresh search.
 - Opt-in DIAMOND search groups: `--diamond_targets_per_job N` searches one query species against up to N target species per job, running the same DIAMOND command per pair, so hits are identical to one job per pair. Finished pairs use the same checkpoint folder either way. The default keeps one job per pair.
 - `--zoogle_scoring_container` selects the Zoogle scoring image, to try a newly built image or roll back.
 - Opt-in `--immediate_fallback`: when MAFFT or NT-MAGUS-EMMA fails its last attempt, the family goes to FAMSA at once instead of waiting until every family of its tier has finished. The failure is still recorded under `alignments/fallback_events/` and in `famsa_fallbacks.tsv`. A task killed by the scheduler cannot report and still waits.

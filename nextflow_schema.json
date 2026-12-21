@@ -285,6 +285,11 @@
                     "description": "Target species searched per DIAMOND job for each query species. 1 runs one job per species pair. Larger values submit fewer, longer jobs with the same searches and results; they need the compact layout (keep_diamond_pairs off).",
                     "fa_icon": "fas fa-layer-group"
                 },
+                "diamond_search_cache": {
+                    "type": "string",
+                    "description": "Folder (local or s3://) where DIAMOND searches are stored for later runs. A run reuses a stored search only when the query and target proteins, the OrthoFinder and DIAMOND versions and the search options all match, so adding a species searches only the new pairs. Needs the compact layout (keep_diamond_pairs off).",
+                    "fa_icon": "fas fa-database"
+                },
                 "keep_diamond_pairs": {
                     "type": "boolean",
                     "default": false,
