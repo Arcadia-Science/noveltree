@@ -1,4 +1,4 @@
-include { DIAMOND_BLASTP } from '../../modules/nf-core-modified/diamond_blastp'
+include { DIAMOND_BLASTP; DIAMOND_BLASTP_GROUP } from '../../modules/nf-core-modified/diamond_blastp'
 include { BUNDLE_BLAST_RESULTS } from '../../modules/local/bundle_blast_results'
 
 // The receipt is written by the bundler after checking the archive's members.
@@ -82,10 +82,45 @@ workflow DIAMOND_SEARCH_BUNDLES {
         pending: true
     }
 
-    DIAMOND_BLASTP(queries.pending.map { fasta, id, archive -> fasta }, databases,
-        dataset, context, keep)
+    def targetsPerJob = (params.diamond_targets_per_job ?: 1) as int
+    if (targetsPerJob <= 1) {
+        DIAMOND_BLASTP(queries.pending.map { fasta, id, archive -> fasta }, databases,
+            dataset, context, keep)
+        searched = DIAMOND_BLASTP.out.txt
+    } else {
+        if (keep) throw new IllegalArgumentException("--diamond_targets_per_job needs the compact layout. Leave --keep_diamond_pairs off, in a fresh --outdir for runs that stored per-pair results.")
+        // Reuse finished pairs from the per-query checkpoint folder, listed once per
+        // query, as DIAMOND_BLASTP's storeDir does; search the rest a group at a time.
+        def prefix = dataset == 'mcl_test' ? 'TestBlast' : 'Blast'
+        pairs = queries.pending.combine(context).flatMap { fasta, id, archive, ctx ->
+            def query = fasta.simpleName - 'Species'
+            def pending = root.resolve("diamond_pending/${ctx.signature}/${id}")
+            def finished = pending.exists()
+                ? java.nio.file.Files.newDirectoryStream(pending).withCloseable { entries -> entries.collect { it.name } as Set }
+                : [] as Set
+            ctx.names.keySet().collect { target ->
+                def name = "${prefix}${query}_${target}.txt.gz".toString()
+                tuple(query, fasta, target, finished.contains(name) ? pending.resolve(name) : null)
+            }
+        }.branch {
+            stored: it[3] != null
+            todo: true
+        }
+        // Targets in species order, so groups are the same from run to run.
+        dbByTarget = databases.map { db -> [(db.simpleName - 'diamondDBSpecies'): db] }.collect().map { it.sum() }
+        groups = pairs.todo.combine(dbByTarget)
+            .map { query, fasta, target, stored, dbs -> tuple(query, fasta, target as int, dbs[target]) }
+            .toSortedList { a, b -> (a[0] as int) <=> (b[0] as int) ?: a[2] <=> b[2] }
+            .flatMap { rows ->
+                rows.groupBy { it[0] }.collectMany { query, targets ->
+                    targets.collate(targetsPerJob).collect { group -> tuple(query, group[0][1], group.collect { it[3] }) }
+                }
+            }
+        DIAMOND_BLASTP_GROUP(groups, dataset, context)
+        searched = DIAMOND_BLASTP_GROUP.out.txt.flatten().mix(pairs.stored.map { it[3] })
+    }
 
-    grouped = DIAMOND_BLASTP.out.txt.combine(context).map { result, ctx ->
+    grouped = searched.combine(context).map { result, ctx ->
         def prefix = dataset == 'mcl_test' ? 'TestBlast' : 'Blast'
         def m = result.name =~ /^${prefix}(\d+)_(\d+)\.txt\.gz$/
         if (!m.matches() || !ctx.names.containsKey(m[0][1]) || !ctx.names.containsKey(m[0][2])) {

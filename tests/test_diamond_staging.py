@@ -240,3 +240,59 @@ process {
     rebuilt_table, = (rebuilt / "orthofinder/mcl").rglob("Orthogroups.tsv")
     clean_table, = (clean / "orthofinder/mcl").rglob("Orthogroups.tsv")
     assert rebuilt_table.read_bytes() == clean_table.read_bytes()
+
+
+def bundle_members(results):
+    """Raw bytes of every search result in the bundles, by file name."""
+    members = {}
+    for bundle in sorted((results / "blast_bundles").glob("BlastBundle_*.tar")):
+        with tarfile.open(bundle) as archive:
+            for member in archive.getmembers():
+                members[member.name] = archive.extractfile(member).read()
+    return members
+
+
+def hits(members):
+    return {name: gzip.decompress(data) for name, data in members.items()}
+
+
+def search_jobs(work):
+    return [p.parent for p in work.glob("*/*/.command.sh") if "--query " in p.read_text() and "--db " in p.read_text()]
+
+
+@CONTAINER_TESTS
+def test_grouped_searches_match_one_job_per_pair(tmp_path):
+    write_proteomes(tmp_path)
+    args = ["-c", str(INTEGRATION / "orthogroups.config"), "--inputs", str(tmp_path)]
+    single, grouped = tmp_path / "single", tmp_path / "grouped"
+    for launch in (single, grouped):
+        launch.mkdir()
+    invoke(single, "orthogroups.nf", single / "results", args)
+    invoke(grouped, "orthogroups.nf", grouped / "results", [*args, "--diamond_targets_per_job", "2"])
+    assert len(search_jobs(single / "work")) == 9
+    # Three query species, each searched against three targets in groups of 2 and 1.
+    jobs = search_jobs(grouped / "work")
+    assert len(jobs) == 6
+    assert sorted(p.read_text().count("--db ") for p in (job / ".command.sh" for job in jobs)) == [1, 1, 1, 2, 2, 2]
+    expected = hits(bundle_members(single / "results"))
+    assert len(expected) == 9 and hits(bundle_members(grouped / "results")) == expected
+    assert not list((grouped / "results/diamond_pending").rglob("*.txt.gz"))
+
+    # An interrupted query: its bundle is missing and two of its three searches were checkpointed.
+    results = grouped / "results"
+    finished = bundle_members(results)
+    for path in results.glob("blast_bundles/BlastBundle_complete_1.*"):
+        path.unlink()
+    signature = (results / "blast_bundles/BlastBundle_complete_0.ready").read_text().split()[0]
+    checkpoint = results / "diamond_pending" / signature / "complete_1"
+    checkpoint.mkdir(parents=True)
+    for name in ("Blast1_0.txt.gz", "Blast1_2.txt.gz"):
+        (checkpoint / name).write_bytes(finished[name])
+    relaunch = grouped / "relaunch"
+    relaunch.mkdir()
+    invoke(relaunch, "orthogroups.nf", results, [*args, "--diamond_targets_per_job", "2"])
+    jobs = search_jobs(relaunch / "work")
+    assert len(jobs) == 1 and (jobs[0] / ".command.sh").read_text().count("--db ") == 1
+    assert "--db diamondDBSpecies1.dmnd" in (jobs[0] / ".command.sh").read_text()
+    assert hits(bundle_members(results)) == expected
+    assert not checkpoint.exists()
