@@ -132,7 +132,7 @@ jobs:
           key: tiny-${{ matrix.base_cache || matrix.variant }}-${{ env.BASE_SHA }}-v2
       - name: Build the scoring image from the head's sources
         if: matrix.build_scoring_image
-        run: docker build --platform linux/amd64 -f docker/zoogle/Dockerfile.scoring -t noveltree-zoogle-scoring:head head
+        run: docker build --platform linux/amd64 -f head/docker/zoogle/Dockerfile.scoring -t noveltree-zoogle-scoring:head head
       - name: Run base and head
         run: |
           nextflow info > /dev/null
