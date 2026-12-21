@@ -50,7 +50,9 @@ process ALIGN_FAMILY {
     // output instead of failing, so the family reaches FAMSA without waiting for the rest of its tier.
     def report = task.ext.report_primary_failure && method != 'famsa' && task.attempt > (task.maxRetries ?: 0)
     def reportSetup = report ? "export PRIMARY_FAILURE_REPORT=1 PRIMARY_FAILURE_ATTEMPT=${task.attempt} PRIMARY_FAILURE_ALIGNER='${method == 'emma' ? 'NT-MAGUS-EMMA' : 'MAFFT'}'\n    " : ''
-    def reportCheck = report ? "if [[ -e alignments/fallback_events/${meta.og}.tsv ]]; then exit 0; fi\n    " : ''
+    // A reported failure leaves ALIGNMENT_DIMENSIONS empty. The script must still reach its end,
+    // where Nextflow records environment outputs in .command.env.
+    def reportCheck = report ? "[[ -e alignments/fallback_events/${meta.og}.tsv ]] || " : ''
     """
     ${reportSetup}align_family.sh '${method}' '${meta.og}' '${fasta}' '${mapping}' ${task.cpus} \\
         '${params.msa_trimmer}' ${params.min_ungapped_length} ${params.min_num_seq_per_og} ${params.min_num_spp_per_og} ${params.zoogle ?: false} ${args}

@@ -233,8 +233,10 @@ workflow INFER_GENE_TREES {
         }
         // storedFamilyAlignment checked both published file sizes and their QC status.
         saved_alignments = routed_alignments.cached.filter { meta, saved, fallback -> storedSize(saved.msa) > 0 }
+        // A primary failure reported with --immediate_fallback has no dimensions; FAMSA's follow.
         alignment_sizes = MAFFT_TIER1.out.dimensions.mix(NT_MAGUS_EMMA.out.dimensions,
             FAMSA_TIER3.out.dimensions, FAMSA_FALLBACK.out.dimensions)
+            .filter { meta, size -> size?.trim() }
             .map { meta, size -> tuple(meta, size.tokenize().collect { it as long }) }
             .mix(routed_alignments.cached.map { meta, saved, fallback -> tuple(meta, []) })
         if (params.zoogle) {
