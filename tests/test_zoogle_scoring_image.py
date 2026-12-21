@@ -51,6 +51,68 @@ def test_compiled_scoring_workers():
 
 
 @CONTAINER_TESTS
+def test_block_wise_pairs_and_lookups_match_listing_every_pair():
+    """Chunks of rows give bit-identical distances; filtered, block-wise table reads give the same relationships."""
+    image = "noveltree-zoogle-scoring:test"
+    subprocess.run(
+        ["docker", "build", "--platform", "linux/amd64", "-f", "docker/zoogle/Dockerfile.scoring",
+         "-t", image, "."],
+        cwd=INTEGRATION.parents[1], check=True,
+    )
+    subprocess.run(
+        ["docker", "run", "--rm", "-i", "--platform", "linux/amd64", "--read-only",
+         "--tmpfs", "/tmp:exec", image, "Rscript", "-"],
+        input="""
+        suppressMessages(library(zoogleKernels))
+        for (script in c("phylo_multivariate_distance_functions.R", "protein_distance_calculation_functions.R")) {
+          suppressMessages(source(script))
+        }
+        set.seed(1)
+        x <- matrix(rnorm(523 * 10), ncol = 10)
+        inv_cov <- compute_inverse_covariance(x)
+        # Every pair once, in combn order, chunk by chunk.
+        chunks <- get_dist_pair_chunks(nrow(x), 1000)
+        stopifnot(length(chunks) > 100,
+                  identical(do.call(cbind, lapply(chunks, chunk_pairs, n = nrow(x))), combn(nrow(x), 2)))
+        # The same kernel on the full pair list, as before, must give the same bits.
+        every_pair <- combn(nrow(x), 2)
+        listed <- compute_chunk_distances(x, inv_cov, every_pair)
+        expected <- matrix(NA_real_, nrow(x), nrow(x))
+        expected[t(every_pair)] <- listed
+        expected[t(every_pair[2:1, ])] <- listed
+        diag(expected) <- 0
+        for (cores in c(1L, 3L)) {
+          options(mc.cores = cores)
+          for (wave in c(1e9, 5000)) {
+            stopifnot(identical(process_all_chunks(chunks, x, inv_cov, pairs_per_wave = wave), expected))
+          }
+        }
+        rownames(x) <- paste0("p", seq_len(nrow(x)))
+        stopifnot(identical(unname(pairwise_mahalanobis(x)), expected))
+
+        # Relationship tables: keep only rows naming a reference protein, read 7 rows at a time.
+        genes <- paste0("Sp-", 1:4, "_g", 1:40)
+        pairs <- t(combn(genes, 2))
+        orth <- tempfile(fileext = ".tsv.gz"); para <- tempfile(fileext = ".tsv.gz")
+        write.table(data.frame(gene1 = pairs[c(TRUE, FALSE), 1], gene2 = pairs[c(TRUE, FALSE), 2], og = "OG1"),
+                    gzfile(orth), sep = "\t", quote = FALSE, row.names = FALSE)
+        write.table(data.frame(gene1 = pairs[c(FALSE, TRUE), 1], gene2 = pairs[c(FALSE, TRUE), 2], og = "OG1"),
+                    gzfile(para), sep = "\t", quote = FALSE, row.names = FALSE)
+        ref <- genes[c(3, 17, 30)]
+        keys <- c(paste(genes, rep(ref, each = length(genes)), sep = "|||"), "missing|||pair")
+        everything <- build_relationship_lookup(orth, para)
+        needed <- build_relationship_lookup(orth, para, keep_genes = ref, rows_per_read = 7L)
+        stopifnot(nrow(everything) == 2 * nrow(pairs), nrow(needed) < nrow(everything),
+                  identical(everything$relationship[match(keys, everything$key)],
+                            needed$relationship[match(keys, needed$key)]))
+        empty <- tempfile(fileext = ".tsv.gz")
+        writeLines("gene1\tgene2\tog", gzfile(empty))
+        stopifnot(nrow(build_relationship_lookup(empty, empty, keep_genes = ref)) == 0)
+        """, text=True, check=True,
+    )
+
+
+@CONTAINER_TESTS
 def test_scoring_memory_requests_and_retries(tmp_path):
     import csv
 

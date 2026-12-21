@@ -1,5 +1,10 @@
 // Memory for scoring one family of n proteins. Dense distance and covariance
 // matrices grow with the square of family size, so requests rise in tiers.
+// Zoogle 1.3.1 scoring image, unless --zoogle_scoring_container names another.
+def zoogleScoringImage() {
+    params.zoogle_scoring_container ?: 'arcadiascience/zoogle@sha256:bab3850ff7aa60e8ac1b7305468bf932aedbd249180a96765f966fe1177e3efc'
+}
+
 def zoogleMemory(long n, int attempt, limit) {
     def gib
     if (n <= 0)           gib = 8
@@ -122,7 +127,7 @@ process ZOOGLE_ANALYSIS {
     memory { zoogleRetryMemory(task, (meta.n_seq ?: 0) as long, params.max_memory as nextflow.util.MemoryUnit) }
     maxForks params.zoogle_max_forks ?: 0
 
-    container 'arcadiascience/zoogle@sha256:bab3850ff7aa60e8ac1b7305468bf932aedbd249180a96765f966fe1177e3efc'
+    container { zoogleScoringImage() }
 
     storeDir "${params.outdir}/zoogle"
 
@@ -151,7 +156,7 @@ process ZOOGLE_ANALYSIS {
 
     script:
     "#!/usr/bin/env -S OPENBLAS_NUM_THREADS=${task.cpus} Rscript\n" +
-        zoogleRScript(meta.og, gene_tree.name, orthologs_file.name, paralogs_file.name, ref_species, task.cpus, task.process)
+        zoogleRScript(meta.og, gene_tree.name, orthologs_file ? orthologs_file.name : '', paralogs_file ? paralogs_file.name : '', ref_species, task.cpus, task.process)
 }
 
 // Scores several small families in one container, one R process per family, so
@@ -167,7 +172,7 @@ process ZOOGLE_ANALYSIS_BUNDLE {
     memory { zoogleRetryMemory(task, metas.collect { (it.n_seq ?: 0) as long }.max(), params.max_memory as nextflow.util.MemoryUnit) }
     maxForks params.zoogle_max_forks ?: 0
 
-    container 'arcadiascience/zoogle@sha256:bab3850ff7aa60e8ac1b7305468bf932aedbd249180a96765f966fe1177e3efc'
+    container { zoogleScoringImage() }
 
     // Same layout as the single-family storeDir: <outdir>/zoogle/<output type>/<family>_*.tsv
     publishDir "${params.outdir}/zoogle", mode: params.publish_dir_mode, saveAs: { it.contains('/') ? it : null }
@@ -201,7 +206,7 @@ process ZOOGLE_ANALYSIS_BUNDLE {
     def scoring = metas.withIndex().collect { meta, i ->
         [
             "cat > 'score_${meta.og}.R' <<'ZOOGLE_R_SCRIPT'",
-            zoogleRScript(meta.og, trees[i].name, orthologs[i].name, paralogs[i].name, ref_species, task.cpus, task.process).trim(),
+            zoogleRScript(meta.og, trees[i].name, orthologs[i]?.name ?: '', paralogs[i]?.name ?: '', ref_species, task.cpus, task.process).trim(),
             "ZOOGLE_R_SCRIPT",
             "score_family '${meta.og}'",
         ].join('\n')

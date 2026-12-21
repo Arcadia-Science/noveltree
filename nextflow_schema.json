@@ -418,6 +418,11 @@
                     "description": "Families with more proteins than this are always scored in their own Zoogle job.",
                     "fa_icon": "fas fa-ruler"
                 },
+                "zoogle_scoring_container": {
+                    "type": "string",
+                    "description": "Container image for Zoogle scoring. Defaults to the Zoogle 1.3.1 image pinned in modules/local/zoogle_analysis.nf. Use it to try a newly built scoring image, or to roll back.",
+                    "fa_icon": "fab fa-docker"
+                },
                 "zoogle_max_forks": {
                     "type": "integer",
                     "default": 0,

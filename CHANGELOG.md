@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - Opt-in `--treepl_seed` sets treePL's random seed when dating the species tree. By default treePL seeds from the clock, so runs that start dating in different seconds can give slightly different chronograms, and the dated gene trees and Zoogle scores that follow them.
+- `--zoogle_scoring_container` selects the Zoogle scoring image, to try a newly built image or roll back.
 - Opt-in `--immediate_fallback`: when MAFFT or NT-MAGUS-EMMA fails its last attempt, the family goes to FAMSA at once instead of waiting until every family of its tier has finished. The failure is still recorded under `alignments/fallback_events/` and in `famsa_fallbacks.tsv`. A task killed by the scheduler cannot report and still waits.
 - Opt-in Zoogle scoring bundles: `--zoogle_bundle_size N` scores up to N families of at most `--zoogle_bundle_max_proteins` proteins (default 1,000) in one job, grouped by memory tier, with one R process per family. Results are identical to one job per family. A family that fails inside a bundle is scored again in its own job with the usual retries and memory increases. `--zoogle_max_forks` limits how many Zoogle jobs run at once. The defaults keep one job per family and no limit.
 - Gene-family dating checks ancestor constraints more efficiently and selects the lowest-objective valid tree from 16 treePL starts. New per-family reports summarize fits and node ages. Use a fresh `--outdir` to regenerate downstream scores.
@@ -18,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A dedicated reconciliation-ready tree layer that preserves original inferred trees while resolving multifurcations and bounding invalid branch lengths for SpeciesRax/GeneRax.
 
 ### Changed
+- Zoogle generates protein pairs in blocks inside each worker instead of listing every pair up front, and reads only the ortholog and paralog rows that name a reference protein. Scores are unchanged; peak memory on a 4,000-protein family fell from 5.3 to 3.0 GiB. These changes reach runs once the scoring image is rebuilt from `docker/zoogle/Dockerfile.scoring`.
 - NT-MAGUS-EMMA reserves additional memory for long proteins when concurrent MAFFT additions can overlap.
 - Default and adaptive MAFFT jobs scale memory with the longest input protein to accommodate unusually long sequences.
 - Alignment jobs collect protein-property tables by their per-family filenames, avoiding repeated S3 directory walks before gene-tree inference.

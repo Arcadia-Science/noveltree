@@ -100,6 +100,13 @@ jobs:
             head_args: --zoogle_bundle_size 8
             base_cache: zoogle
             compare: --mode noise --permutations 1000
+          # The head scores with a Zoogle image built from its own bin/zoogle sources.
+          - variant: zoogle-source
+            profile: test,zoogle,docker
+            build_scoring_image: true
+            head_args: --zoogle_scoring_container noveltree-zoogle-scoring:head
+            base_cache: zoogle
+            compare: --mode noise --permutations 1000
     env:
       NXF_VER: '25.10.4'
       NXF_ANSI_LOG: 'false'
@@ -123,6 +130,9 @@ jobs:
         with:
           path: base-results
           key: tiny-${{ matrix.base_cache || matrix.variant }}-${{ env.BASE_SHA }}-v2
+      - name: Build the scoring image from the head's sources
+        if: matrix.build_scoring_image
+        run: docker build --platform linux/amd64 -f docker/zoogle/Dockerfile.scoring -t noveltree-zoogle-scoring:head head
       - name: Run base and head
         run: |
           nextflow info > /dev/null
