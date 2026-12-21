@@ -23,7 +23,7 @@ report_primary_failure() {
     cd "$work"
     rm -rf alignments
     mkdir -p alignments/fallback_events
-    printf '%s\t%s\tfailed after %s attempt(s), exit %s\n' "$family" "$PRIMARY_FAILURE_ALIGNER" \
+    printf '%s\t%s\tfailed after %s attempt(s), exit %s' "$family" "$PRIMARY_FAILURE_ALIGNER" \
         "$PRIMARY_FAILURE_ATTEMPT" "$status" > "alignments/fallback_events/${family}.tsv"
     exit 0
 }

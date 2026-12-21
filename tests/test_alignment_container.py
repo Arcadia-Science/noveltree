@@ -169,7 +169,7 @@ def test_immediate_fallback_does_not_wait_for_the_tier(tmp_path):
         else:
             assert fallback_start >= slow_done
         assert (out / 'alignments/fallback_events/OGfails.tsv').read_text() == \
-            'OGfails\tMAFFT\tfailed after 2 attempt(s), exit 1\n'
+            'OGfails\tMAFFT\tfailed after 2 attempt(s), exit 1'
 
     # Same published alignments, event and summary either way.
     waits, immediate = runs['waits'][0], runs['immediate'][0]
