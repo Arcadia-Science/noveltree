@@ -45,8 +45,13 @@ The check understands the pipeline's main file types:
 - **Tables (TSV, CSV).** Same rows in any order count as equivalent. Otherwise the
   largest relative change in a numeric cell. P-value columns are compared within
   the sampling error of a permutation test (`--permutations`, default 1,000, the
-  smallest count Zoogle uses): a change passes if it is under four standard errors
-  of the difference between two independent tests, plus 2 / permutations.
+  smallest count Zoogle uses): a change passes if it is under z standard errors
+  of the difference between two independent tests, plus 2 / permutations. z is
+  set by how many p-values the comparison holds (Bonferroni), so that two runs of
+  the same code fail somewhere about 1 time in 1,000; it is never below 4. With 4
+  for every value, the tiny Zoogle test failed identical code in 2 of 36 CI runs,
+  because the largest of thousands of changes sometimes passes four standard
+  errors by chance. The report gives the count and z.
 - **`.gz` and `.tar`** by their decompressed contents.
 
 ## Modes

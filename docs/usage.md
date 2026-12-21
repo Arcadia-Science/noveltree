@@ -300,6 +300,7 @@ For a fast search with `N` retained proteins and `W` aligned columns, the initia
 |-----------|---------|-------------|
 | `time_calibration_method` | `"treePL"` | Species tree calibration method. Options: `treePL`, `PATHd8`. Gene families use treePL with two or more calibrations and a strict clock with one |
 | `species_tree_cv` | `false` | Select smoothing by cross-validation when dating an inferred species tree with treePL. The default fits the tree once with smoothing 100. |
+| `treepl_seed` | — | Random seed for treePL when dating the species tree. By default treePL seeds from the clock, so runs that start dating in different seconds can give slightly different chronograms. Set a seed to make the species chronogram repeatable. Gene-family dating already uses fixed seeds. |
 | `age_bracket` | `0.20` | Fractional window around each calibration age. Gene families inherit the reference bounds for directly calibrated species nodes. |
 
 ---

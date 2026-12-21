@@ -23,7 +23,8 @@ Content-aware comparisons:
                topology matches.
   Tables       same rows in any order; otherwise the largest relative change in a
                numeric cell. P-value columns are compared within the sampling error of
-               a permutation test with --permutations draws.
+               a permutation test with --permutations draws, corrected for how many
+               p-values the run compares.
   .gz / .tar   compared by their decompressed contents.
 
 Modes:
@@ -54,6 +55,7 @@ import tarfile
 from collections import Counter, defaultdict
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
+from statistics import NormalDist
 
 # Files whose content is run bookkeeping, not results.
 IGNORE_PATTERNS = [
@@ -75,6 +77,8 @@ FASTA_SUFFIXES = {".fa", ".fasta", ".faa", ".fas", ".aln", ".msa"}
 TREE_SUFFIXES = {".newick", ".nwk", ".tree", ".treefile", ".nhx", ".tre"}
 TABLE_SUFFIXES = {".tsv", ".csv", ".txt", ".tab"}
 PVALUE_COLUMN = re.compile(r"p[._ -]?val|pvalue|p_value", re.IGNORECASE)
+# Chance that two runs of the same code fail the p-value rule somewhere in a comparison.
+PVALUE_FALSE_ALARM = 1e-3
 FAMILY = re.compile(r"OG\d{7}")
 MAX_CONTENT_BYTES = 2 * 1024**3
 
@@ -463,12 +467,25 @@ def compare_tables(text_a: str, text_b: str, delimiter: str) -> tuple[str, str, 
     return "changed", "table", f"numbers differ, largest relative change {max_rel:.2e}", metrics
 
 
-def pvalue_ratio(pairs: list[tuple[float, float]], permutations: int) -> float:
+def pvalue_z(values: int) -> float:
+    """Standard errors allowed for each p-value change when `values` p-values are compared.
+
+    The rule is checked on every p-value in a run, so a fixed allowance per value fails
+    identical code more often the more values there are. Splitting PVALUE_FALSE_ALARM across
+    them (Bonferroni) keeps the chance that two runs of the same code fail anywhere at about
+    PVALUE_FALSE_ALARM. Never below 4, the allowance for a single value.
+    """
+    if values <= 0:
+        return 4.0
+    return max(4.0, NormalDist().inv_cdf(1 - PVALUE_FALSE_ALARM / (2 * values)))
+
+
+def pvalue_ratio(pairs: list[tuple[float, float]], permutations: int, z: float = 4.0) -> float:
     """Largest |p1 - p2| as a share of what two permutation tests could differ by chance."""
     worst = 0.0
     for p1, p2 in pairs:
         p = min(max((p1 + p2) / 2, 0.0), 1.0)
-        allowed = 4 * math.sqrt(2 * p * (1 - p) / permutations) + 2 / permutations
+        allowed = z * math.sqrt(2 * p * (1 - p) / permutations) + 2 / permutations
         worst = max(worst, abs(p1 - p2) / allowed)
     return worst
 
@@ -511,13 +528,16 @@ def files_equal(a: Path, b: Path, chunk: int = 1 << 24) -> bool:
                 return True
 
 
-def classify(results: list[Result], mode: str, floor: dict, rel_tol: float, permutations: int) -> None:
+def classify(results: list[Result], mode: str, floor: dict, rel_tol: float, permutations: int) -> dict:
+    """Set each changed file's status. Returns the p-value allowance used."""
+    values = sum(len(r.metrics.get("pvalue_pairs", ())) for r in results if r.status == "changed")
+    z = pvalue_z(values)
     for r in results:
         if r.status != "changed":
             continue
         m = r.metrics
         if "pvalue_pairs" in m:
-            m["pvalue_ratio"] = round(pvalue_ratio(m.pop("pvalue_pairs"), permutations), 4)
+            m["pvalue_ratio"] = round(pvalue_ratio(m.pop("pvalue_pairs"), permutations, z), 4)
         if mode == "exact":
             r.status = "different"
             continue
@@ -534,6 +554,7 @@ def classify(results: list[Result], mode: str, floor: dict, rel_tol: float, perm
         elif r.kind in ("table", "tar") and "max_rel" in m and not ({"shape_differs", "text_differs"} & set(m)):
             ok = m["max_rel"] <= max(rel_tol, limits.get("max_rel", 0.0)) and m.get("pvalue_ratio", 0) <= 1
         r.status = "close" if ok else "different"
+    return {"values": values, "z": round(z, 3)}
 
 
 def summarize(results: list[Result]) -> dict:
@@ -584,11 +605,15 @@ def layer_failures(layers: dict, floor: dict, mode: str) -> dict[str, str]:
 
 
 def render_report(base: Path, head: Path, mode: str, layers: dict, failures: dict, results: list[Result],
-                  skipped: int, floor_path: str | None) -> str:
+                  skipped: int, floor_path: str | None, pvalues: dict | None = None) -> str:
     verdict = "PASS" if not failures else "FAIL"
     out = [f"# Results check: {verdict}", "",
            f"- Base: `{base}`", f"- Head: `{head}`", f"- Mode: `{mode}`" + (f" with floor `{floor_path}`" if floor_path else ""),
-           f"- Files compared: {len(results)}; bookkeeping files skipped: {skipped}", "",
+           f"- Files compared: {len(results)}; bookkeeping files skipped: {skipped}"]
+    if pvalues and pvalues["values"]:
+        out.append(f"- P-values compared: {pvalues['values']:,}, each allowed {pvalues['z']:.2f} standard errors, "
+                   f"so two runs of the same code fail about {PVALUE_FALSE_ALARM:.1%} of the time")
+    out += ["",
            "| Layer | Files | Identical | Equivalent | Close | Different | Only base | Only head | Notes |",
            "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |"]
     for name in sorted(layers):
@@ -645,17 +670,17 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("--floor applies to --mode noise")
 
     results, skipped = compare_dirs(args.base, args.head)
-    classify(results, args.mode, floor, args.rel_tol, args.permutations)
+    pvalues = classify(results, args.mode, floor, args.rel_tol, args.permutations)
     layers = summarize(results)
     failures = layer_failures(layers, floor, args.mode)
-    report = render_report(args.base, args.head, args.mode, layers, failures, results, skipped, args.floor)
+    report = render_report(args.base, args.head, args.mode, layers, failures, results, skipped, args.floor, pvalues)
 
     if args.report:
         Path(args.report).write_text(report)
     if args.json:
         Path(args.json).write_text(json.dumps({
             "pass": not failures, "mode": args.mode, "base": str(args.base), "head": str(args.head),
-            "layers": layers, "failures": failures,
+            "layers": layers, "failures": failures, "pvalues": pvalues,
             "results": [asdict(r) for r in results if r.status not in ("identical",)],
         }, indent=1))
     if args.write_floor:

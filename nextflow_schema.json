@@ -440,6 +440,10 @@
                     "exclusiveMaximum": 1,
                     "description": "Fractional window around each calibration age. Gene trees inherit the original reference interval for directly calibrated species nodes.",
                     "fa_icon": "fas fa-arrows-alt-h"
+                },
+                "treepl_seed": {
+                    "type": "integer",
+                    "description": "Random seed for treePL when dating the species tree. By default treePL seeds from the clock, so runs that start dating in different seconds can give slightly different chronograms. Set a seed to make the species chronogram repeatable."
                 }
             }
         },

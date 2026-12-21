@@ -184,6 +184,38 @@ def test_calibration_pair_identifies_the_target_ancestor(tmp_path, method, cv):
 
 
 @CONTAINER_TESTS
+def test_treepl_seed_makes_the_species_chronogram_repeatable(tmp_path):
+    """treePL seeds from the clock by default; --treepl_seed fixes it for both treePL passes."""
+    target = tmp_path / "target.nwk"
+    target.write_text("((((A:0.1,X:0.1):0.1,C:0.2):0.2,B:0.4):0.6,D:1);")
+    reference = tmp_path / "reference.nwk"
+    reference.write_text("(((A:2,B:2):2,C:4):6,D:10);")
+
+    def date(name, seed=None):
+        run = tmp_path / name
+        run.mkdir()
+        invoke(run, "date_species_tree.nf", run / "results",
+               ["--target", str(target), "--reference", str(reference), "--method", "treePL",
+                "--species_tree_cv"] + ([] if seed is None else ["--treepl_seed", str(seed)]))
+        configs = {path.name: path.read_text().splitlines() for path in (run / "work").rglob("spp_tree_treepl_*.config")}
+        assert set(configs) == {"spp_tree_treepl_cv.config", "spp_tree_treepl_final.config"}
+        log, = (run / "work").rglob("treepl_cv.log")
+        tree = run / "results/species_trees/time_calibrated/time_calibrated_species_tree.newick"
+        return configs, log.read_text(), tree.read_text()
+
+    configs, log, _ = date("clock")
+    assert not [line for lines in configs.values() for line in lines if line.startswith("seed")]
+    assert "using system clock for random number seed" in log
+
+    first = date("seeded_1", seed=7)
+    second = date("seeded_2", seed=7)  # starts seconds later, so a clock seed would differ
+    for configs, log, _ in (first, second):
+        assert all(lines.count("seed = 7") == 1 for lines in configs.values())
+        assert "setting the random number seed to 7" in log
+    assert first[2] == second[2]
+
+
+@CONTAINER_TESTS
 @pytest.mark.parametrize("inherit_bounds", [True, False])
 def test_gene_dating_only_emits_valid_fits(tmp_path, inherit_bounds):
     import csv
