@@ -6,6 +6,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## Unreleased
 
 ### Added
+- Opt-in `--treepl_seed` sets treePL's random seed when dating the species tree. By default treePL seeds from the clock, so runs that start dating in different seconds can give slightly different chronograms, and the dated gene trees and Zoogle scores that follow them.
 - Gene-family dating checks ancestor constraints more efficiently and selects the lowest-objective valid tree from 16 treePL starts. New per-family reports summarize fits and node ages. Use a fresh `--outdir` to regenerate downstream scores.
 - Default Zoogle family processing uses five workers in sequence for alignment and trimming, tree inference and preparation, reconciliation and length fitting, dating, and scoring. Plain relaunches reuse completed alignment, trimming and property outputs from the results directory. Enabling `--zoogle` on a plain relaunch computes missing properties from the saved alignments and original proteins. Use `-resume` for Nextflow task-cache reuse and begin upgrades in a fresh output directory.
 - Both family tracks default to MAFFT L-INS-i through 200 proteins and NT-MAGUS-EMMA above 200. Adaptive mode uses NT-MAGUS-EMMA for 201–50,000 proteins and FAMSA above 50,000.

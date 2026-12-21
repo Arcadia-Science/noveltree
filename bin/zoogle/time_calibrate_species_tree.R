@@ -35,6 +35,9 @@ output_tree_path <- args[3]
 calibration_method <- args[4]
 age_bracket <- as.numeric(args[5])
 cv_mode <- if (length(args) >= 6) tolower(args[6]) else "false"
+# Optional treePL random seed. Without one, treePL seeds from the clock in seconds, so the
+# chronogram can differ between runs that start dating in different seconds.
+treepl_seed_line <- if (length(args) >= 7 && nzchar(args[7])) paste("seed =", as.integer(args[7])) else character(0)
 if (!cv_mode %in% c("true", "false")) stop("species_tree_cv must be true or false")
 if (!is.finite(age_bracket) || age_bracket < 0 || age_bracket >= 1)
   stop("age_bracket must be at least zero and less than one")
@@ -329,6 +332,7 @@ if (calibration_method == "treePL") {
       "smooth = 100",
       cal_lines,
       paste("outfile =", cv_out_file),
+      treepl_seed_line,
       "opt = 1",
       "optad = 1",
       "cvstart = 1000",
@@ -368,6 +372,7 @@ if (calibration_method == "treePL") {
     paste("smooth =", smoothing_value),
     cal_lines,
     paste("outfile =", final_out_file),
+    treepl_seed_line,
     "opt = 1",
     "optad = 1"
   )

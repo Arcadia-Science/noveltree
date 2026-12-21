@@ -72,6 +72,11 @@ jobs:
           if [[ "${{ matrix.variant }}" == zoogle ]]; then
             args+=(--reference_time_tree "$GITHUB_WORKSPACE/head/euk_test_data/reference_chronogram.nwk")
           fi
+          # treePL seeds species-tree dating from the clock unless given a seed, so two runs that
+          # start dating in different seconds differ slightly. Seed both sides when both support it.
+          if grep -q treepl_seed base/nextflow.config && grep -q treepl_seed head/nextflow.config; then
+            args+=(--treepl_seed 1)
+          fi
           set +e
           run_one() {  # base or head. Launch inside the checkout: the test samplesheet uses relative paths.
             ( cd "$GITHUB_WORKSPACE/$1" && nextflow -log "$GITHUB_WORKSPACE/$1.nextflow.log" run . \

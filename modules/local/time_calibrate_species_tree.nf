@@ -24,6 +24,7 @@ process TIME_CALIBRATE_SPECIES_TREE {
 
     script:
     def args = task.ext.args ?: ''
+    def seed = params.containsKey('treepl_seed') && params.treepl_seed != null ? " ${params.treepl_seed}" : ''
     """
     # Run the R script to time-calibrate the species tree
     # The R script normalizes reference tree tips to hyphens internally,
@@ -33,7 +34,7 @@ process TIME_CALIBRATE_SPECIES_TREE {
         ${reference_tree} \\
         time_calibrated_species_tree.newick \\
         ${calibration_method} \\
-        ${age_bracket} ${species_tree_cv} \\
+        ${age_bracket} ${species_tree_cv}${seed} \\
         2>&1 | tee calibration_log.txt
 
     cat <<-END_VERSIONS > versions.yml
