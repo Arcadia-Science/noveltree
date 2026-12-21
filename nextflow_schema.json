@@ -278,6 +278,13 @@
                     "default": false,
                     "description": "Restrict to gene families containing ALL species (fast smoke test)."
                 },
+                "diamond_targets_per_job": {
+                    "type": "integer",
+                    "default": 1,
+                    "minimum": 1,
+                    "description": "Target species searched per DIAMOND job for each query species. 1 runs one job per species pair. Larger values submit fewer, longer jobs with the same searches and results; they need the compact layout (keep_diamond_pairs off).",
+                    "fa_icon": "fas fa-layer-group"
+                },
                 "keep_diamond_pairs": {
                     "type": "boolean",
                     "default": false,
