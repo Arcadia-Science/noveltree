@@ -353,8 +353,8 @@ def test_search_cache_reuses_pairs_after_species_are_renumbered(tmp_path):
     assert len(expected) == 16 and any(expected.values())
     for name in ("added", "again"):
         assert hits(bundle_members(runs[name] / "results")) == expected
-        table, = (runs[name] / "results/orthofinder").rglob("Orthogroups.tsv")
-        reference, = (runs["fresh"] / "results/orthofinder").rglob("Orthogroups.tsv")
+        table, = (runs[name] / "results/orthofinder/mcl").rglob("Orthogroups.tsv")
+        reference, = (runs["fresh"] / "results/orthofinder/mcl").rglob("Orthogroups.tsv")
         assert table.read_text() == reference.read_text()
 
 
