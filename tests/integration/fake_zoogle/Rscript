@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Stand-in for Rscript that writes the universal Zoogle outputs for the family named
+# in the scoring script. FAIL_IN_BUNDLE lists families that fail inside a bundle
+# after writing a partial output; scored on their own, they succeed.
+set -euo pipefail
+script=${!#}
+og=$(sed -n 's/^ *family = "\(.*\)",$/\1/p' "$script")
+if [[ -f bundle_status.tsv && ",${FAIL_IN_BUNDLE:-}," == *",$og,"* ]]; then
+    mkdir -p protein-dist-mats
+    echo partial > "protein-dist-mats/${og}_protein_dists.tsv"
+    echo "injected failure for $og" >&2
+    exit 1
+fi
+sleep "${FAKE_SCORING_SECONDS:-0}"
+for output in phylo-corrected-data/_phylo_corr_dat protein-dist-mats/_protein_dists \
+              protein-phylo-dist-mats/_phylo_dists centroid-dists/_centroid_dists \
+              centroid-summary-tables/_centroid_summary_table; do
+    mkdir -p "${output%%/*}"
+    echo "$og" > "${output%%/*}/${og}${output#*/}.tsv"
+done

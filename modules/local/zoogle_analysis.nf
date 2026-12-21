@@ -1,66 +1,55 @@
-process ZOOGLE_ANALYSIS {
-    tag "${meta.og}"
-
-    cpus { Math.min(2, params.max_cpus as int) }
-    time { 6.h * task.attempt }
-    memory {
-        def limit = params.max_memory as nextflow.util.MemoryUnit
-        if (task.attempt > 1 && workflow.nextflow.version.matches('>=24.10.0')) {
-            def previous = new nextflow.util.MemoryUnit(task.previousTrace.memory as long)
-            def requested = task.previousTrace.exit == 137 ? previous * 2 : previous
-            return requested.compareTo(limit) > 0 ? limit : requested
-        }
-        def n = (meta.n_seq ?: 0) as long
-        def gib
-        if (n <= 0)           gib = 8
-        else if (n <= 500)    gib = 4
-        else if (n <= 1000)   gib = 8
-        else if (n <= 2500)   gib = 24
-        else if (n <= 5000)   gib = 64
-        else if (n <= 10000)  gib = 192
-        else {
-            // Dense distance and covariance matrices grow with the square of family size.
-            def scale = n / 10000.0d
-            gib = Math.ceil(192 * scale * scale)
-            if (gib > limit.toGiga()) return limit
-        }
-        // Releases before 24.10 lack the previous task trace; retain their per-attempt scaling.
-        def requested = (gib as long).GB * task.attempt
-        requested.compareTo(limit) > 0 ? limit : requested
+// Memory for scoring one family of n proteins. Dense distance and covariance
+// matrices grow with the square of family size, so requests rise in tiers.
+def zoogleMemory(long n, int attempt, limit) {
+    def gib
+    if (n <= 0)           gib = 8
+    else if (n <= 500)    gib = 4
+    else if (n <= 1000)   gib = 8
+    else if (n <= 2500)   gib = 24
+    else if (n <= 5000)   gib = 64
+    else if (n <= 10000)  gib = 192
+    else {
+        def scale = n / 10000.0d
+        gib = Math.ceil(192 * scale * scale)
+        if (gib > limit.toGiga()) return limit
     }
+    def requested = (gib as long).GB * attempt
+    requested.compareTo(limit) > 0 ? limit : requested
+}
 
-    container 'arcadiascience/zoogle@sha256:bab3850ff7aa60e8ac1b7305468bf932aedbd249180a96765f966fe1177e3efc'
+// Families in one memory tier share a bundle, so a bundle requests no more than its largest family needs.
+def zoogleMemoryTier(long n) {
+    [0, 500, 1000, 2500, 5000, 10000].findIndexOf { n <= it }
+}
 
-    storeDir "${params.outdir}/zoogle"
+// A retry after an out-of-memory exit doubles the previous request; other retries keep it.
+def zoogleRetryMemory(task, long n, limit) {
+    if (task.attempt > 1 && workflow.nextflow.version.matches('>=24.10.0')) {
+        def previous = new nextflow.util.MemoryUnit(task.previousTrace.memory as long)
+        def requested = task.previousTrace.exit == 137 ? previous * 2 : previous
+        return requested.compareTo(limit) > 0 ? limit : requested
+    }
+    // Releases before 24.10 lack the previous task trace; retain their per-attempt scaling.
+    zoogleMemory(n, task.attempt, limit)
+}
 
-    input:
-    tuple val(meta), path(gene_tree), path(phys_props_file),
-          path(orthologs_file), path(paralogs_file)
-    val ref_species
+// The universal outputs every scored family has. A family with all of them in the
+// results folder is complete; storeDir uses the same rule for single-family jobs.
+def zoogleRequiredOutputs(String og) {
+    ["phylo-corrected-data/${og}_phylo_corr_dat.tsv", "protein-dist-mats/${og}_protein_dists.tsv",
+     "protein-phylo-dist-mats/${og}_phylo_dists.tsv", "centroid-dists/${og}_centroid_dists.tsv",
+     "centroid-summary-tables/${og}_centroid_summary_table.tsv"]
+}
 
-    output:
-    // Universal outputs (always produced)
-    path "phylo-corrected-data/${meta.og}_phylo_corr_dat.tsv"           , emit: phylo_corrected_data
-    path "protein-dist-mats/${meta.og}_protein_dists.tsv"               , emit: protein_dist_mat
-    path "protein-phylo-dist-mats/${meta.og}_phylo_dists.tsv"           , emit: prot_phylo_dists
-    path "centroid-dists/${meta.og}_centroid_dists.tsv"                  , emit: centroid_dists
-    path "centroid-summary-tables/${meta.og}_centroid_summary_table.tsv" , emit: centroid_summary
-    // Reference-specific outputs (only when ref species is present in family)
-    path "protein-dists-to-reference/${meta.og}_protein_dists.tsv"      , emit: prot_dists_to_ref, optional: true
-    path "species-dists-to-reference/${meta.og}_species_dists.tsv"      , emit: spp_dists_to_ref, optional: true
-    path "protein-pvals/${meta.og}_protein_reference_dist_pvals.tsv"    , emit: protein_pvals, optional: true
-    path "species-pvals/${meta.og}_species_reference_dist_pvals.tsv"    , emit: species_pvals, optional: true
-    path "pairwise-protein-dist-perm-test/${meta.og}_protein_protein_dist_permutation_test.tsv" , emit: per_protein_dist_res, optional: true
-    path "final_protein_pair_summary_tables/${meta.og}_final_summary_table.tsv" , emit: final_summary_table, optional: true
+def zoogleStored(String og) {
+    zoogleRequiredOutputs(og).every { file("${params.outdir}/zoogle/${it}").exists() }
+}
 
-    when:
-    task.ext.when == null || task.ext.when
-
-    script:
-    """
-    #!/usr/bin/env -S OPENBLAS_NUM_THREADS=${task.cpus} Rscript
+// R code that scores one family whose inputs are in the working directory.
+def zoogleRScript(String og, String gene_tree, String orthologs_file, String paralogs_file, ref_species, int cpus, String process) {
+    """\
     library(zoogleKernels)
-    options(mc.cores = ${task.cpus})
+    options(mc.cores = ${cpus})
 
     # Enable error tracing
     options(error = function() {
@@ -90,7 +79,7 @@ process ZOOGLE_ANALYSIS {
 
     # Prepare gene family info as named vector
     gene_family <- c(
-        family = "${meta.og}",
+        family = "${og}",
         gft = "${gene_tree}"
     )
 
@@ -112,7 +101,7 @@ process ZOOGLE_ANALYSIS {
     # Create versions file
     writeLines(
         c(
-            '"${task.process}":',
+            '"${process}":',
             paste0('    R: "', R.version.string, '"'),
             paste0('    Rcpp: "', packageVersion("Rcpp"), '"'),
             paste0('    RcppArmadillo: "', packageVersion("RcppArmadillo"), '"'),
@@ -122,5 +111,118 @@ process ZOOGLE_ANALYSIS {
         ),
         "versions.yml"
     )
-    """
+    """.stripIndent()
+}
+
+process ZOOGLE_ANALYSIS {
+    tag "${meta.og}"
+
+    cpus { Math.min(2, params.max_cpus as int) }
+    time { 6.h * task.attempt }
+    memory { zoogleRetryMemory(task, (meta.n_seq ?: 0) as long, params.max_memory as nextflow.util.MemoryUnit) }
+    maxForks params.zoogle_max_forks ?: 0
+
+    container 'arcadiascience/zoogle@sha256:bab3850ff7aa60e8ac1b7305468bf932aedbd249180a96765f966fe1177e3efc'
+
+    storeDir "${params.outdir}/zoogle"
+
+    input:
+    tuple val(meta), path(gene_tree), path(phys_props_file),
+          path(orthologs_file), path(paralogs_file)
+    val ref_species
+
+    output:
+    // Universal outputs (always produced)
+    path "phylo-corrected-data/${meta.og}_phylo_corr_dat.tsv"           , emit: phylo_corrected_data
+    path "protein-dist-mats/${meta.og}_protein_dists.tsv"               , emit: protein_dist_mat
+    path "protein-phylo-dist-mats/${meta.og}_phylo_dists.tsv"           , emit: prot_phylo_dists
+    path "centroid-dists/${meta.og}_centroid_dists.tsv"                  , emit: centroid_dists
+    path "centroid-summary-tables/${meta.og}_centroid_summary_table.tsv" , emit: centroid_summary
+    // Reference-specific outputs (only when ref species is present in family)
+    path "protein-dists-to-reference/${meta.og}_protein_dists.tsv"      , emit: prot_dists_to_ref, optional: true
+    path "species-dists-to-reference/${meta.og}_species_dists.tsv"      , emit: spp_dists_to_ref, optional: true
+    path "protein-pvals/${meta.og}_protein_reference_dist_pvals.tsv"    , emit: protein_pvals, optional: true
+    path "species-pvals/${meta.og}_species_reference_dist_pvals.tsv"    , emit: species_pvals, optional: true
+    path "pairwise-protein-dist-perm-test/${meta.og}_protein_protein_dist_permutation_test.tsv" , emit: per_protein_dist_res, optional: true
+    path "final_protein_pair_summary_tables/${meta.og}_final_summary_table.tsv" , emit: final_summary_table, optional: true
+
+    when:
+    task.ext.when == null || task.ext.when
+
+    script:
+    "#!/usr/bin/env -S OPENBLAS_NUM_THREADS=${task.cpus} Rscript\n" +
+        zoogleRScript(meta.og, gene_tree.name, orthologs_file.name, paralogs_file.name, ref_species, task.cpus, task.process)
+}
+
+// Scores several small families in one container, one R process per family, so
+// each family pays no container start-up or scheduling of its own. A family that
+// fails here leaves no outputs and is listed in bundle_status.tsv with its exit
+// status; the ZOOGLE subworkflow then scores it alone with ZOOGLE_ANALYSIS, which
+// keeps that family's retries and memory increases.
+process ZOOGLE_ANALYSIS_BUNDLE {
+    tag "${bundle_id}"
+
+    cpus { Math.min(2, params.max_cpus as int) }
+    time { 6.h * task.attempt }
+    memory { zoogleRetryMemory(task, metas.collect { (it.n_seq ?: 0) as long }.max(), params.max_memory as nextflow.util.MemoryUnit) }
+    maxForks params.zoogle_max_forks ?: 0
+
+    container 'arcadiascience/zoogle@sha256:bab3850ff7aa60e8ac1b7305468bf932aedbd249180a96765f966fe1177e3efc'
+
+    // Same layout as the single-family storeDir: <outdir>/zoogle/<output type>/<family>_*.tsv
+    publishDir "${params.outdir}/zoogle", mode: params.publish_dir_mode, saveAs: { it.contains('/') ? it : null }
+
+    input:
+    tuple val(bundle_id), val(metas), path(gene_trees), path(phys_props_files),
+          path(orthologs_files), path(paralogs_files)
+    val ref_species
+
+    output:
+    path "phylo-corrected-data/*"             , optional: true
+    path "protein-dist-mats/*"                , optional: true
+    path "protein-phylo-dist-mats/*"          , optional: true
+    path "centroid-dists/*"                   , optional: true
+    path "centroid-summary-tables/*"          , optional: true
+    path "protein-dists-to-reference/*"       , optional: true
+    path "species-dists-to-reference/*"       , optional: true
+    path "protein-pvals/*"                    , optional: true
+    path "species-pvals/*"                    , optional: true
+    path "pairwise-protein-dist-perm-test/*"  , optional: true
+    path "final_protein_pair_summary_tables/*", optional: true
+    tuple val(bundle_id), path("bundle_status.tsv"), emit: status
+
+    when:
+    task.ext.when == null || task.ext.when
+
+    script:
+    def trees = [gene_trees].flatten()
+    def orthologs = [orthologs_files].flatten()
+    def paralogs = [paralogs_files].flatten()
+    def scoring = metas.withIndex().collect { meta, i ->
+        [
+            "cat > 'score_${meta.og}.R' <<'ZOOGLE_R_SCRIPT'",
+            zoogleRScript(meta.og, trees[i].name, orthologs[i].name, paralogs[i].name, ref_species, task.cpus, task.process).trim(),
+            "ZOOGLE_R_SCRIPT",
+            "score_family '${meta.og}'",
+        ].join('\n')
+    }.join('\n\n')
+    [
+        "outputs='phylo-corrected-data protein-dist-mats protein-phylo-dist-mats centroid-dists centroid-summary-tables protein-dists-to-reference species-dists-to-reference protein-pvals species-pvals pairwise-protein-dist-perm-test final_protein_pair_summary_tables'",
+        "printf 'family\\texit_status\\n' > bundle_status.tsv",
+        "score_family() {",
+        "    local og=\$1 status=0",
+        "    echo \"Scoring \$og\"",
+        "    OPENBLAS_NUM_THREADS=${task.cpus} Rscript \"score_\$og.R\" > \"\$og.log\" 2>&1 || status=\$?",
+        "    cat \"\$og.log\"",
+        "    if [ \"\$status\" -ne 0 ]; then",
+        "        # Leave nothing half-written; the family is scored again on its own.",
+        "        for output in \$outputs; do rm -f \"\$output/\${og}_\"*; done",
+        "        echo \"Scoring \$og failed with exit status \$status; it will be scored again on its own.\" >&2",
+        "    fi",
+        "    printf '%s\\t%s\\n' \"\$og\" \"\$status\" >> bundle_status.tsv",
+        "}",
+        "",
+        scoring,
+        "",
+    ].join('\n')
 }
