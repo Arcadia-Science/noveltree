@@ -18,6 +18,7 @@ Nothing here has been applied. Apply only after review, by a person.
 | `head_node.tf` | Head node `noveltree-headnode` (m5.12xlarge) and its security group | Imported |
 | `network.tf` | Default-VPC subnets, the worker security group, the worker AMI | Read only |
 | `bench.tf` | Compute environment `noveltree_bench`, queue `noveltree_bench_queue`, launch template `noveltree-bench-worker`, Purpose cost allocation tag | New |
+| `driver.tf`, `driver_iam.tf` | Optional 8-vCPU driver, off by default. See `driver-sizing.md`. | New, switched off |
 
 ### Not described, and why
 

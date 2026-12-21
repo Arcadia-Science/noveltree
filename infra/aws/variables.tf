@@ -82,3 +82,35 @@ variable "manage_purpose_cost_tag" {
   type        = bool
   default     = true
 }
+
+# ---- Smaller driver (optional, off by default) ----
+
+variable "small_driver_enabled" {
+  description = "Create an 8-vCPU, 32-GiB On-Demand driver next to the current head node. The head node itself is not touched."
+  type        = bool
+  default     = false
+}
+
+variable "small_driver_instance_type" {
+  description = "8 vCPU and 32 GiB. m6i.2xlarge is $0.448/h in us-west-1; m6a.2xlarge is $0.4032/h."
+  type        = string
+  default     = "m6i.2xlarge"
+}
+
+variable "small_driver_ami_id" {
+  description = "Same Ubuntu 24.04 image as the current head node, so setup steps carry over."
+  type        = string
+  default     = "ami-0e6a50b0059fd2cc3"
+}
+
+variable "small_driver_root_gib" {
+  description = "Root disk. Matches the current head node (256 GiB gp3)."
+  type        = number
+  default     = 256
+}
+
+variable "nextflow_version" {
+  description = "Nextflow release installed on drivers."
+  type        = string
+  default     = "25.10.4"
+}
