@@ -95,11 +95,12 @@ def test_tasks_from_trace_and_log(tmp_path, run):
     assert tasks["MAFFT_TIER1"] == {"COMPLETED": 2, "FAILED": 1, "ABORTED": 1}
     log = tmp_path / "nextflow.log"
     log.write_text("Dec-21 INFO nextflow.Session - [a4/67bb51] Submitted process > NOVELTREE:X:MAFFT_TIER1 (OG1)\n"
+                   "Dec-21 INFO nextflow.Session - [b5/0a1b2c] Re-submitted process > NOVELTREE:X:MAFFT_TIER1 (OG1)\n"
                    "Dec-21 INFO nextflow.processor.TaskProcessor - [a4/67bb51] Cached process > NOVELTREE:X:TREES (OG1)\n"
                    "Dec-21 INFO nextflow.processor.TaskProcessor - [skipping] Stored process > NOVELTREE:X:DATE (OG1)\n")
     tasks, source = sr.read_tasks(log)
     assert source == "log"
-    assert tasks == {"MAFFT_TIER1": {"COMPLETED": 1}, "TREES": {"CACHED": 1}, "DATE": {"CACHED": 1}}
+    assert tasks == {"MAFFT_TIER1": {"COMPLETED": 2}, "TREES": {"CACHED": 1}, "DATE": {"CACHED": 1}}
 
 
 def test_estimate_counts_each_step(run):

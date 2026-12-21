@@ -89,7 +89,7 @@ def read_tasks(path: Path) -> tuple[dict, str]:
             for row in csv.DictReader(handle, delimiter="\t"):
                 tasks[short_name(row["process"])][row.get("status", "COMPLETED")] += 1
             return tasks, "trace"
-        submitted = re.compile(r"\] Submitted process > (\S+)")
+        submitted = re.compile(r"\] (?:Submitted|Re-submitted) process > (\S+)")
         cached = re.compile(r"\] Cached process > (\S+)")
         stored = re.compile(r"\[skipping\] Stored process > (\S+)")
         for line in handle:

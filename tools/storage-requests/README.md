@@ -15,8 +15,12 @@ python3 tools/storage-requests/storage_requests.py TRACE \
 Python 3.9 or newer, no other packages. Inputs:
 
 - `TRACE`: the run's trace (`pipeline_info/execution_trace_*.txt`). While a run is
-  still going, its `nextflow.log` works too; submitted tasks then count as run.
-- `--listing`: `aws s3 ls --recursive s3://.../results/ > results.ls`.
+  still going, its `nextflow.log` works too; submitted and resubmitted tasks then
+  count as run.
+- `--listing`: `aws s3 ls --recursive s3://.../results/ > results.ls`. Nextflow
+  publishes in the background and can still be copying files after the last task
+  ends; `nextflow.log` then says `Waiting for file transfers to complete (N files)`.
+  Files not yet copied are missing from the listing, and from the estimate.
 - `--wrappers`: a folder with one or more task wrappers per process,
   `<name>.command.run` copied from a task's work folder, each optionally with
   `<name>.ls`, from `aws s3 ls --recursive` of that work folder. Processes with no
