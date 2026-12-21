@@ -331,7 +331,7 @@ def test_search_cache_reuses_pairs_after_species_are_renumbered(tmp_path):
     write_related_proteomes(four, ["Aardvark", "Alpha", "Beta", "Gamma"])
     cache = tmp_path / "search_cache"
     config = ["-c", str(INTEGRATION / "orthogroups.config")]
-    runs = {}
+    runs, stored = {}, {}
     for name, inputs, extra in [("first", three, ["--diamond_search_cache", str(cache)]),
                                 ("added", four, ["--diamond_search_cache", str(cache)]),
                                 ("again", four, ["--diamond_search_cache", str(cache)]),
@@ -340,12 +340,14 @@ def test_search_cache_reuses_pairs_after_species_are_renumbered(tmp_path):
         launch.mkdir()
         invoke(launch, "orthogroups.nf", launch / "results", [*config, "--inputs", str(inputs), *extra])
         runs[name] = launch
+        stored[name] = len(list(cache.glob("v1/*/*.txt.gz")))
     assert searched_pairs(runs["first"] / "work") == 9
-    assert len(list(cache.glob("v1/*/*.txt.gz"))) == 9
+    assert stored["first"] == 9
     # Only the 7 pairs with the new species are searched; the other 9 come from the cache.
     assert searched_pairs(runs["added"] / "work") == 7
-    assert len(list(cache.glob("v1/*/*.txt.gz"))) == 16
+    assert stored["added"] == 16
     assert searched_pairs(runs["again"] / "work") == 0
+    assert stored["again"] == stored["fresh"] == 16
     assert searched_pairs(runs["fresh"] / "work") == 16
     expected = hits(bundle_members(runs["fresh"] / "results"))
     assert len(expected) == 16 and any(expected.values())
