@@ -419,6 +419,20 @@
                     "description": "Benchmark set name, set by bench/run_bench.sh with -profile bench.",
                     "fa_icon": "fas fa-stopwatch",
                     "hidden": true
+                },
+                "aws_credential_wait": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Let every AWS Batch job wait up to 5 seconds, instead of 1, for instance credentials.",
+                    "fa_icon": "fas fa-key",
+                    "help_text": "Sets AWS_METADATA_SERVICE_TIMEOUT=5 on every job's container, as reconciliation jobs already do. Busy hosts can be slow to answer, and the AWS CLI then fails with 'Unable to locate credentials'."
+                },
+                "aws_transfer_helpers": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Retry each AWS Batch task's S3 transfers and fetch each input file with one AWS CLI call.",
+                    "fa_icon": "fas fa-exchange-alt",
+                    "help_text": "Wraps Nextflow's S3 helpers in each job. Every download and upload gets up to three tries, including .command.env and .exitcode, which Nextflow uploads only once. A file input takes one AWS CLI call instead of two; a folder input falls back to Nextflow's own download."
                 }
             }
         },

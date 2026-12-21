@@ -315,6 +315,15 @@ For a fast search with `N` retained proteins and `W` aligned columns, the initia
 | `treepl_seed` | — | Random seed for treePL when dating the species tree. By default treePL seeds from the clock, so runs that start dating in different seconds can give slightly different chronograms. Set a seed to make the species chronogram repeatable. Gene-family dating already uses fixed seeds. |
 | `age_bracket` | `0.20` | Fractional window around each calibration age. Gene families inherit the reference bounds for directly calibrated species nodes. |
 
+### AWS Batch
+
+These change only how tasks reach S3, not what they compute or publish. They apply with the `awsbatch`, `arcadia` and `arcadia_large` profiles.
+
+| Parameter | Default | Description |
+|-----------|---------|-------------|
+| `aws_credential_wait` | `false` | Every job waits up to 5 seconds, instead of the AWS CLI's 1 second, for the instance metadata service to hand out credentials (`AWS_METADATA_SERVICE_TIMEOUT=5`, set on the container as reconciliation jobs already do). Busy hosts can be slow to answer, and the AWS CLI then fails with "Unable to locate credentials" |
+| `aws_transfer_helpers` | `false` | Wraps Nextflow's S3 helpers in each job. Every download and upload gets up to three tries, 10 and 20 seconds apart, including `.command.env` and `.exitcode`, which Nextflow uploads only once; a missing `.command.env` stops the whole run. A file input takes one AWS CLI call instead of two; a folder input falls back to Nextflow's own download |
+
 ---
 
 ## Workflow Modes
