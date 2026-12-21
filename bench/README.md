@@ -63,7 +63,11 @@ The launcher:
    on AWS.
 4. Writes `record.json`: commit, branch, Nextflow and Java versions, the exact
    command, host, start and end times, and exit status. On AWS it also copies the
-   record and the Nextflow log next to the results.
+   record and the Nextflow log next to the results. Whole-pipeline sets (`tiny`,
+   `six-species`, `medium`) also pass `--run_id`, so the pipeline refuses a results
+   folder owned by another run and writes its own `results/pipeline_info/run_record.json`
+   with the resolved configuration, plugins and every process's container image
+   (see "Separate runs and run records" in `docs/usage.md`).
 5. Adds the `bench` profile, which turns on the extra trace columns that the cost
    report and results check use (container image, queue, host, peak memory, I/O).
 
