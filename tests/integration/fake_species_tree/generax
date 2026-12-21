@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Stand-in for GeneRax as SpeciesRax uses it: writes a species tree labelled with the starting
+# tree and a checksum of the family list under <prefix>/species_trees.
+set -euo pipefail
+if [[ $1 == --version ]]; then echo "GeneRax 2.1.3"; exit 0; fi
+start='' families='' prefix=''
+while (( $# > 0 )); do
+    case $1 in
+        --species-tree) start=$2; shift 2 ;;
+        --families) families=$2; shift 2 ;;
+        --prefix) prefix=$2; shift 2 ;;
+        *) shift ;;
+    esac
+done
+mkdir -p "$prefix/species_trees"
+from=$start
+if [[ -f $start ]]; then from=$(cksum < "$start" | tr ' ' '_'); fi
+echo "((A,B),(C,D)); [speciesrax from $from families $(cksum < "$families" | tr ' ' '_')]" \
+    | tee "$prefix/species_trees/inferred_species_tree.newick" > "$prefix/species_trees/species_tree_1.newick"
+cp "$prefix/species_trees/inferred_species_tree.newick" "$prefix/species_trees/starting_species_tree.newick"
+echo "stand-in GeneRax $prefix" > "$prefix/generax.log"
+echo "stand-in statistics" > "$prefix/stats.txt"

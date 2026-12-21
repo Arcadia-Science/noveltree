@@ -257,6 +257,7 @@ Alternatively, you can use the test dataset provided by Arcadia Science [here](h
 | `dated_species_tree` | — | Use a rooted dated Newick or Nexus tree directly for reconciliation and gene-tree dating. |
 | `species_tree_s3_python` | Set by AWS Batch profile | Worker Python executable with botocore for S3 tree and mapping transfers. Set this to the mounted Python path when customizing the Batch CLI installation. |
 | `speciesrax_bundle_size` | `128` | Numeric orthogroup IDs per uncompressed SpeciesRax tree/mapping staging shard |
+| `species_tree_fast` | `false` | Shorten the species-tree step without changing the tree. ASTRAL-Pro3 reserves one CPU per 2 MB of gene trees and maps (at least 4, at most the 36 it reserves today) but runs the same number of threads as today. Preparing and rooting the ASTRAL tree run in one job instead of two. On S3, each family's tree and mapping versions are looked up as soon as the family finishes instead of after the last family. The SpeciesRax and `--dated_species_tree` routes are unchanged apart from that lookup |
 | `speciesrax_min_species_occupancy` | `0.50` | Upstream minimum fraction of represented species for species-tree inference |
 | `speciesrax_max_mean_copies` | `4.0` | Upstream maximum mean copies among represented species for species-tree inference |
 | `speciesrax_max_copies_per_species` | `8` | Upstream maximum copies in any one species for species-tree inference |
@@ -264,6 +265,8 @@ Alternatively, you can use the test dataset provided by Arcadia Science [here](h
 | `min_protein_length` | `50` | Minimum amino acid sequence length during preprocessing (only when `--preprocess` enabled) |
 
 On AWS Batch, one worker fetches the selected S3 trees and protein-to-species maps through eight connections and writes a portable archive. The driver checks each object's ETag with up to eight simultaneous requests. A resumed run can reuse the archive when all selected paths and ETags match. Local inputs and shards containing a mix of storage providers use normal Nextflow staging. Both paths preserve the per-family files used by ASTRAL-Pro3 and SpeciesRax.
+
+With `--species_tree_fast`, the driver checks each family's ETags as soon as the family finishes, in groups of up to 64, so only the last few remain after the last family. The archive and its manifest are the same as without the setting, so a resumed run can still reuse it. This route needs every species-tree input in S3 when the work directory is in S3; a family stored elsewhere stops the run with an error. ASTRAL-Pro3 keeps the thread count it would otherwise use (36 per attempt, at most `--max_cpus`), because its result can depend on the thread count but not on the CPUs it gets. Turning the setting on or off for a resumed run reruns ASTRAL-Pro3, rooting and the steps after them, with the same results; bundling is reused.
 
 ### Alignment
 

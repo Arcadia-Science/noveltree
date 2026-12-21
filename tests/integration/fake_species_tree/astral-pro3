@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Stand-in for astral-pro3: a tree labelled with a checksum of the gene trees and maps it
+# read, and the thread count it was given in its log (stderr).
+set -euo pipefail
+threads='' output='' mapping=''
+while (( $# > 1 )); do
+    case $1 in
+        -t) threads=$2; shift 2 ;;
+        -o) output=$2; shift 2 ;;
+        -a) mapping=$2; shift 2 ;;
+        *) shift ;;
+    esac
+done
+checksum=$(cat "$1" "$mapping" | cksum | tr ' ' '_')
+echo "((A,B),(C,D)); [astral $checksum]" > "$output"
+echo "#Threads: $threads" >&2

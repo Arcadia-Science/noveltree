@@ -52,6 +52,7 @@ on:
       - 'bin/restore_reconciliation_lengths.py'
       - 'tests/test_treerecs*.py'
       - 'tests/test_species_tree.py'
+      - 'tests/test_species_tree_fast.py'
       - 'bin/zoogle/time_calibrate_species_tree.R'
       - 'bin/zoogle/date_gene_family_tree.R'
       - 'bin/zoogle/dating_bounds.R'
@@ -80,7 +81,7 @@ jobs:
         with:
           version: '25.10.4'
       - run: python -m pip install pytest biopython scipy
-      - run: python -m pytest -q tests/test_preprocessing_container.py tests/test_pigz_writer.py tests/test_alignment_container.py tests/test_align_family_processes.py tests/test_gene_trees_container.py tests/test_family_jobs.py tests/test_zoogle_bundles.py tests/test_treerecs_container.py tests/test_treerecs_products.py tests/test_species_tree.py tests/test_reference_chronogram.py tests/test_diamond_staging.py tests/test_diamond_cache_entry.py tests/test_zoogle_scoring_image.py
+      - run: python -m pytest -q tests/test_preprocessing_container.py tests/test_pigz_writer.py tests/test_alignment_container.py tests/test_align_family_processes.py tests/test_gene_trees_container.py tests/test_family_jobs.py tests/test_zoogle_bundles.py tests/test_treerecs_container.py tests/test_treerecs_products.py tests/test_species_tree.py tests/test_species_tree_fast.py tests/test_reference_chronogram.py tests/test_diamond_staging.py tests/test_diamond_cache_entry.py tests/test_zoogle_scoring_image.py
         env:
           RUN_DOCKER_TESTS: '1'
       - name: Show failed alignment tasks

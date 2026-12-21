@@ -1,6 +1,7 @@
 from collections import Counter
 from pathlib import Path
 import os
+import re
 import sys
 
 import pytest
@@ -20,9 +21,8 @@ def test_invalid_chronogram(tmp_path, bad):
         prepare(tree, tmp_path / "out", ["A", "B", "C"], True)
 
 
-@CONTAINER_TESTS
-@pytest.mark.parametrize("route", ["outgroup", "reference", "speciesrax-root", "supplied"])
-def test_species_tree_to_reconciliation(tmp_path, route):
+def write_species_tree_inputs(tmp_path):
+    """Fifteen 4-species gene trees and maps, one family's reconciliation inputs and a chronogram."""
     dated = tmp_path / "dated.nwk"
     dated.write_text("((A:1,B:1):2,(C:2.25,D:2.25):0.75);")
     for i in range(15):
@@ -43,7 +43,10 @@ def test_species_tree_to_reconciliation(tmp_path, route):
     (tmp_path / "alignment").write_text("".join(
         f">{s}_0\n{aa}CDEFGHIKLMNPQRSTVWY\n" for s, aa in zip("ABCD", "AVLF")
     ))
-    results = tmp_path / "results"
+    return dated
+
+
+def species_tree_arguments(tmp_path, dated, route):
     args = ["--inputs", str(tmp_path), "--tree_model", "LG", "--species_tree_method", "astral-pro3",
             "--speciesrax_bundle_size", "8", "--outgroups", "A,B" if route == "outgroup" else "none"]
     if route == "reference":
@@ -59,7 +62,15 @@ def test_species_tree_to_reconciliation(tmp_path, route):
         args.extend(["--dated_species_tree", str(annotated)])
     elif route == "reference":
         args.extend(["--reference_time_tree", str(dated)])
-    log = invoke(tmp_path, "species_tree.nf", results, args)
+    return args
+
+
+@CONTAINER_TESTS
+@pytest.mark.parametrize("route", ["outgroup", "reference", "speciesrax-root", "supplied"])
+def test_species_tree_to_reconciliation(tmp_path, route):
+    dated = write_species_tree_inputs(tmp_path)
+    results = tmp_path / "results"
+    log = invoke(tmp_path, "species_tree.nf", results, species_tree_arguments(tmp_path, dated, route))
     assert (results / "reconciliations/treerecs/OG0000000/OG0000000_fitted.nhx").is_file()
     if route == "supplied":
         assert all(name not in log for name in ("BUNDLE_SPECIESRAX_INPUTS", "BUNDLE_S3_SPECIES_TREE_INPUTS", "ASTRAL_PRO3"))
@@ -77,6 +88,48 @@ def test_species_tree_to_reconciliation(tmp_path, route):
         if route != "speciesrax-root":
             assert {frozenset(t.name for t in child.get_terminals()) for child in tree.root.clades} == {
                 frozenset("AB"), frozenset("CD")}
+
+
+@CONTAINER_TESTS
+@pytest.mark.parametrize("route", ["outgroup", "reference", "speciesrax-root", "supplied"])
+def test_fast_species_tree_matches_default(tmp_path, route):
+    """--species_tree_fast gives the same species tree and reconciliation with the real tools.
+
+    ASTRAL_PRO3 gets 2 CPUs and runs 2 threads. The sized job gets 1 CPU and still runs
+    2 threads, as it keeps ASTRAL_PRO3's thread count with fewer CPUs in a pipeline run.
+    """
+    dated = write_species_tree_inputs(tmp_path)
+    config = tmp_path / "threads.config"
+    config.write_text("process {\n"
+                      "    withName: 'ASTRAL_PRO3' { cpus = 2 }\n"
+                      "    withName: 'ASTRAL_PRO3_SIZED' { cpus = 1; ext.threads = 2 }\n"
+                      "}\n")
+    outputs = {}
+    for fast in (False, True):
+        launch = tmp_path / ("fast" if fast else "default")
+        launch.mkdir()
+        results = launch / "results"
+        args = species_tree_arguments(tmp_path, dated, route) + ["-c", str(config)]
+        log = invoke(launch, "species_tree.nf", results, args + (["--species_tree_fast"] if fast else []))
+        jobs = {"ASTRAL_PRO3", "PREPARE_SPECIES_TREE", "ROOT_ASTRAL_TREE", "ASTRAL_PRO3_SIZED",
+                "PREPARE_AND_ROOT_ASTRAL_TREE"}
+        ran = {name for name in jobs if re.search(rf":{name}( |$)", log, re.MULTILINE)}
+        if route == "supplied":
+            assert not ran
+        elif fast:
+            assert ran == {"ASTRAL_PRO3_SIZED", "PREPARE_AND_ROOT_ASTRAL_TREE"}
+            script, = [p.read_text() for p in (launch / "work").rglob(".command.sh") if "astral-pro3" in p.read_text()]
+            assert "astral-pro3 -t 2 " in script
+        else:
+            assert ran == {"ASTRAL_PRO3", "PREPARE_SPECIES_TREE", "ROOT_ASTRAL_TREE"}
+        # Logs and other bookkeeping hold run times (as in tools/compare-runs); every other
+        # published file must match byte for byte.
+        bookkeeping = re.compile(r"(\.log|\.html|\.iqtree|\.ready)$|(^|/)(versions\.yml|Log\.txt|\.exitcode|\.command\.[^/]*)$")
+        outputs[fast] = {name: p.read_bytes() for p in sorted(results.rglob("*"))
+                         if p.is_file() and not bookkeeping.search(name := str(p.relative_to(results)))}
+    assert any("species_trees/" in name for name in outputs[False])
+    assert any("reconciliations/" in name for name in outputs[False])
+    assert outputs[True] == outputs[False]
 
 
 def test_one_species_rejected_before_preparation(tmp_path):
