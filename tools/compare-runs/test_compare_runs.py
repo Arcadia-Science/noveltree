@@ -157,6 +157,47 @@ def test_pvalues_compared_within_permutation_noise(dirs):
     assert run(base, head, "--mode", "noise", "--permutations", "1000")[0] == 1
 
 
+def test_pvalue_allowance_grows_with_the_number_of_values():
+    assert cr.pvalue_z(0) == cr.pvalue_z(1) == 4.0
+    assert 5.0 < cr.pvalue_z(2000) < cr.pvalue_z(20000) < 5.6
+
+
+def test_pvalue_allowance_counts_every_value_in_the_run(dirs):
+    base, head = dirs
+    header = "protein\tdist\tpvalue_rowwise\n"
+    # One p-value 4.5 standard errors away (0.10 at p = 0.5 with 1,000 permutations).
+    write(base, "zoogle/protein-pvals/OG0000001_pvals.tsv", header + "p1\t0.5\t0.50\n")
+    write(head, "zoogle/protein-pvals/OG0000001_pvals.tsv", header + "p1\t0.5\t0.60\n")
+    code, result = run(base, head, "--mode", "noise")
+    assert code == 1 and result["pvalues"] == {"values": 1, "z": 4.0}
+    # The same change among 2,000 values compared is within what chance gives.
+    rows = "".join(f"q{i}\t0.5\t0.25\n" for i in range(1999))
+    shifted = "".join(f"q{i}\t0.5\t0.26\n" for i in range(1999))
+    write(base, "zoogle/protein-pvals/OG0000002_pvals.tsv", header + rows)
+    write(head, "zoogle/protein-pvals/OG0000002_pvals.tsv", header + shifted)
+    code, result = run(base, head, "--mode", "noise")
+    assert code == 0 and result["pvalues"]["values"] == 2000
+    # A larger shift still fails.
+    write(head, "zoogle/protein-pvals/OG0000001_pvals.tsv", header + "p1\t0.5\t0.70\n")
+    assert run(base, head, "--mode", "noise")[0] == 1
+
+
+def test_identical_code_rarely_fails_the_pvalue_rule():
+    """Simulated permutation tests from the same code: about 1 comparison in 1,000 may fail."""
+    import random
+    rng = random.Random(11)
+    permutations, values, comparisons = 1000, 2000, 300
+    z = cr.pvalue_z(values)
+    truth = [rng.choice((0.001, 0.01, 0.05, 0.2, 0.5, 0.9)) for _ in range(values)]
+    draw = lambda p: (rng.binomialvariate(permutations, p) + 1) / (permutations + 1)
+    failures = sum(cr.pvalue_ratio([(draw(p), draw(p)) for p in truth], permutations, z) > 1
+                   for _ in range(comparisons))
+    fixed_four = sum(cr.pvalue_ratio([(draw(p), draw(p)) for p in truth], permutations) > 1
+                     for _ in range(comparisons))
+    assert failures <= 2
+    assert fixed_four > failures
+
+
 def test_numeric_change_beyond_tolerance_fails(dirs):
     base, head = dirs
     write(base, "zoogle/protein-dist-mats/OG0000001.tsv", "a\tb\td\np1\tp2\t1.0\n")
