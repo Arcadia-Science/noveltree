@@ -103,6 +103,18 @@ def test_bundles_by_memory_tier_and_rescore_failures_alone(tmp_path):
     assert jobs(partial, "ZOOGLE_ANALYSIS") == []
 
 
+def test_scoring_without_relationship_tables(tmp_path):
+    """Without a reference species no relationship tables are staged, alone or in bundles."""
+    results = tmp_path / "results"
+    families = [(og, 20) for og in SMALL[:3]] + [("famBig", 5000)]
+    rows = score(tmp_path, tmp_path / "bare", results, families, "--zoogle_bundle_size", "2",
+                 "--without_relationships")
+    assert jobs(rows, "ZOOGLE_ANALYSIS") == ["famBig"] and len(jobs(rows, "ZOOGLE_ANALYSIS_BUNDLE")) == 2
+    assert all(stored(results, og) for og, _ in families)
+    staged = [p.name for p in (tmp_path / "bare/work").rglob("*") if p.name.endswith(("_orthologs.tsv.gz", "_paralogs.tsv.gz"))]
+    assert staged == []
+
+
 def test_max_forks_limits_concurrent_scoring(tmp_path):
     rows = score(tmp_path, tmp_path / "capped", tmp_path / "results", [(og, 20) for og in SMALL[:3]],
                  "--zoogle_max_forks", "1", seconds=2)

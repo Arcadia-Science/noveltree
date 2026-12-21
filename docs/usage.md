@@ -234,6 +234,7 @@ Alternatively, you can use the test dataset provided by Arcadia Science [here](h
 | `zoogle_bundle_size` | `1` | Families scored per Zoogle job. `1` runs one job per family. Larger values score small families together, one R process per family, to save container start-up and idle time. Results are the same; a family that fails inside a bundle is scored again in its own job with the usual retries |
 | `zoogle_bundle_max_proteins` | `1000` | Families with more proteins than this are always scored in their own Zoogle job |
 | `zoogle_max_forks` | `0` | Most Zoogle scoring jobs running at once; `0` means no limit |
+| `zoogle_scoring_container` | — | Zoogle scoring image. Defaults to the Zoogle 1.3.1 image pinned in `modules/local/zoogle_analysis.nf`. Use it to try a scoring image built from `docker/zoogle/Dockerfile.scoring`, or to roll back |
 | `test_run` | `false` | Restrict analysis to gene families containing all species for fast smoke testing |
 | `test_run_mcl` | `false` | Enable MCL inflation parameter testing on species with UniProt accessions. When false, uses `--mcl_inflation` directly |
 | `preprocess` | `false` | Enable built-in proteome preprocessing (TransDecoder, isoform filtering, min length, redundancy removal) |

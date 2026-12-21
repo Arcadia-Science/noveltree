@@ -52,12 +52,15 @@ workflow ZOOGLE {
         .map { meta, f -> [meta.og, f] }
         .join(paralogs.map { meta, f -> [meta.og, f] })
 
-    // Join relationship files with zoogle input by OG
-    ch_zoogle_with_rels = ch_zoogle_input
-        .map { meta, tree, props -> [meta.og, meta, tree, props] }
-        .join(ch_relationships)
-        .map { og, meta, tree, props, ortho, para ->
-            [meta, tree, props, ortho, para] }
+    // Join relationship files with zoogle input by OG. Only the reference
+    // analysis reads them, so without a reference species they are not staged.
+    ch_zoogle_with_rels = ref_species == 'none'
+        ? ch_zoogle_input.map { meta, tree, props -> [meta, tree, props, [], []] }
+        : ch_zoogle_input
+            .map { meta, tree, props -> [meta.og, meta, tree, props] }
+            .join(ch_relationships)
+            .map { og, meta, tree, props, ortho, para ->
+                [meta, tree, props, ortho, para] }
 
     ZOOGLE_SCORING(ch_zoogle_with_rels, ref_species)
 
@@ -94,7 +97,7 @@ workflow ZOOGLE_SCORING {
                 [zoogleMemoryTier((meta.n_seq ?: 0) as long), meta, tree, props, orthologs, paralogs] }
             .groupTuple(size: bundle_size, remainder: true)
             .map { tier, metas, trees, props, orthologs, paralogs ->
-                ["${metas[0].og}+${metas.size() - 1}", metas, trees, props, orthologs, paralogs] }
+                ["${metas[0].og}+${metas.size() - 1}", metas, trees, props, orthologs.flatten(), paralogs.flatten()] }
 
         ZOOGLE_ANALYSIS_BUNDLE(bundles, ref_species)
 

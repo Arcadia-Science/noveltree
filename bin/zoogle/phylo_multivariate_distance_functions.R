@@ -48,15 +48,15 @@ if (!require(zoogleKernels, quietly = TRUE)) {
 #      It is implemented in Rcpp for the increased efficiency of matrix algebra
 # 5) "get_dist_pair_chunks":
 #    - Helper function to facilitate the calculation of mahalanobis distances.
-#    - Generates all pairwise comparisons (among indices), and then splits
-#      these pairs into smaller groups (chunks) of a specified size.
-#      Each chunk is a matrix of pairs, and the function returns a list of
-#      these chunk matrices.
+#    - Splits the rows into consecutive blocks, each holding about the
+#      specified number of pairs (i, j > i). Each chunk is just the first and
+#      last row of its block; its pairs are generated only when the chunk is
+#      processed, so the full list of pairs never sits in memory.
 # 6) "process_all_chunks":
-#    - Takes the list of "chunked" pairwise comparisons produced by
-#      "get_dist_pair_chunks" and the inverse phenotypic covariance matrix
-#      produced by "compute_inverse_covariance", and calculates the pairwise
-#      mahalanobis distances in parallel using mclapply returning the full
+#    - Takes the chunks produced by "get_dist_pair_chunks" and the inverse
+#      phenotypic covariance matrix produced by "compute_inverse_covariance",
+#      and calculates the pairwise mahalanobis distances in parallel using
+#      mclapply, a bounded number of chunks at a time, returning the full
 #      matrix.
 #    - Internally, calls the Rcpp function "compute_chunk_distances" that
 #      calculates the actual distances for each chunk.
@@ -238,32 +238,42 @@ pairwise_mahalanobis <- function(data_matrix) {
   return(distance_matrix)
 }
 
-# A function to facilitate the parallelization of mahalanobis distances
-# by breaking the pairwise sets of comparisons into a list of "chunks"
+# A function to facilitate the parallelization of mahalanobis distances by
+# splitting the pairs (i, j > i) into chunks of consecutive rows holding about
+# `chunk_size` pairs each. A chunk is only its first and last row; its pairs
+# are generated when it is processed.
 get_dist_pair_chunks <- function(n, chunk_size) {
-  total_pairs <- combn(1:n, 2)
-  num_chunks <- ceiling(ncol(total_pairs) / chunk_size)
-  split_cols <-
-    split(seq_len(ncol(total_pairs)),
-          rep(1:num_chunks, each = chunk_size, len = ncol(total_pairs)))
-  lapply(split_cols, function(cols) total_pairs[, cols, drop = FALSE])
+  if (n < 2) stop("At least two observations are needed for pairwise distances", call. = FALSE)
+  rows <- seq_len(n - 1L)
+  block <- ceiling(cumsum(as.numeric(n - rows)) / chunk_size)
+  lapply(split(rows, block), function(r) c(r[1L], r[length(r)]))
 }
 
-# Calculate multivariate distances among samples using the indices from a
-# single "chunk"
+# The pairs (i, j > i) for rows first..last of an n-row matrix, one pair per
+# column, in the same order as combn(1:n, 2).
+chunk_pairs <- function(pair_chunk, n) {
+  first_rows <- seq.int(pair_chunk[1L], pair_chunk[2L])
+  rbind(rep.int(first_rows, n - first_rows),
+        unlist(lapply(first_rows, function(i) seq.int(i + 1L, n)), use.names = FALSE))
+}
+
+# Calculate multivariate distances among samples for the pairs of a single
+# "chunk"
 process_single_chunk <- function(pair_chunk, data_matrix, inv_cov) {
   chunk_distances <-
-    compute_chunk_distances(data_matrix, inv_cov, pair_chunk) # nolint
-  list(pair_chunk = pair_chunk, distances = chunk_distances)
+    compute_chunk_distances(data_matrix, inv_cov, chunk_pairs(pair_chunk, nrow(data_matrix))) # nolint
+  list(pair_chunk = pair_chunk, distances = as.vector(chunk_distances))
 }
 
-# A function that takes the list of "chunked" pairwise comparisons produced by
-# `get_dist_pair_chunks` and the inverse phenotypic covariance matrix produced
-# by `compute_inverse_covariance`, and calculates the pairwise mahalanobis
-# distances in parallel using mclapply returning the full matrix.
-process_all_chunks <- function(pair_chunks, data_matrix, inv_cov) {
+# A function that takes the chunks produced by `get_dist_pair_chunks` and the
+# inverse phenotypic covariance matrix produced by
+# `compute_inverse_covariance`, and calculates the pairwise mahalanobis
+# distances in parallel using mclapply returning the full matrix. Chunks are
+# processed a wave at a time so that only one wave of results is held at once.
+process_all_chunks <- function(pair_chunks, data_matrix, inv_cov,
+                               pairs_per_wave = 25000000) {
   n <- nrow(data_matrix)
-  distance_matrix <- matrix(NA, n, n)
+  distance_matrix <- matrix(NA_real_, n, n)
 
   workers <- min(getOption("mc.cores", 1L), length(pair_chunks))
   if ("package:zoogleKernels" %in% search() && workers > 1L) {
@@ -271,33 +281,44 @@ process_all_chunks <- function(pair_chunks, data_matrix, inv_cov) {
     previous_threads <- set_blas_threads(1L)
     on.exit(set_blas_threads(previous_threads), add = TRUE)
   }
-  # Process the chunks in parallel for efficiency
-  chunk_results <-
-    parallel::mclapply(pair_chunks, process_single_chunk,
-                       data_matrix = data_matrix, inv_cov = inv_cov,
-                       mc.cores = workers)
+  chunk_pair_counts <- vapply(pair_chunks, function(chunk) {
+    first_rows <- seq.int(chunk[1L], chunk[2L])
+    sum(as.numeric(n - first_rows))
+  }, numeric(1))
+  wave <- ceiling(cumsum(chunk_pair_counts) / pairs_per_wave)
+  for (wave_chunks in split(seq_along(pair_chunks), wave)) {
+    # Process the chunks in parallel for efficiency
+    chunk_results <-
+      parallel::mclapply(pair_chunks[wave_chunks], process_single_chunk,
+                         data_matrix = data_matrix, inv_cov = inv_cov,
+                         mc.cores = workers)
 
-  # Populate a distance matrix and set the diagonal equal to zero
-  for (chunk in seq_along(pair_chunks)) {
-    result <- chunk_results[[chunk]]
-    if (is.null(result)) {
-      stop("Distance worker exited without a result for chunk ", chunk, call. = FALSE)
+    # Populate the distance matrix, one row of pairs at a time
+    for (k in seq_along(wave_chunks)) {
+      chunk <- wave_chunks[k]
+      result <- chunk_results[[k]]
+      if (is.null(result)) {
+        stop("Distance worker exited without a result for chunk ", chunk, call. = FALSE)
+      }
+      if (inherits(result, "try-error")) {
+        stop("Distance worker failed for chunk ", chunk, ": ", as.character(result), call. = FALSE)
+      }
+      pair_chunk <- pair_chunks[[chunk]]
+      distances <- result$distances
+      if (!identical(result$pair_chunk, pair_chunk) ||
+          !is.numeric(distances) || length(distances) != chunk_pair_counts[chunk]) {
+        stop("Incomplete distance result for chunk ", chunk, call. = FALSE)
+      }
+      offset <- 0
+      for (i in seq.int(pair_chunk[1L], pair_chunk[2L])) {
+        others <- seq.int(i + 1L, n)
+        row_distances <- distances[offset + seq_along(others)]
+        distance_matrix[i, others] <- row_distances
+        distance_matrix[others, i] <- row_distances
+        offset <- offset + length(others)
+      }
     }
-    if (inherits(result, "try-error")) {
-      stop("Distance worker failed for chunk ", chunk, ": ", as.character(result), call. = FALSE)
-    }
-    pair_chunk <- pair_chunks[[chunk]]
-    distances <- result$distances
-    if (!identical(result$pair_chunk, pair_chunk) ||
-        !is.numeric(distances) || length(distances) != ncol(pair_chunk)) {
-      stop("Incomplete distance result for chunk ", chunk, call. = FALSE)
-    }
-    row_indices <- pair_chunk[1, ]
-    col_indices <- pair_chunk[2, ]
-    for (i in seq_along(row_indices)) {
-      distance_matrix[row_indices[i], col_indices[i]] <- distances[i]
-      distance_matrix[col_indices[i], row_indices[i]] <- distances[i]
-    }
+    rm(chunk_results)
   }
   diag(distance_matrix) <- 0
   return(distance_matrix)

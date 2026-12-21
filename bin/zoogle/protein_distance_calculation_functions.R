@@ -9,9 +9,29 @@ source("centroid_distance_functions.R")
 # build_relationship_lookup:
 # Read ortholog/paralog TSV files and build a lookup table
 # keyed by gene1|||gene2 pairs (both orderings) for fast matching.
-build_relationship_lookup <- function(orthologs_path, paralogs_path) {
+# With `keep_genes`, only rows naming at least one of those genes are kept,
+# in their original order. The files are read a block of rows at a time, so a
+# giant family's full list of pairs is never held in memory.
+build_relationship_lookup <- function(orthologs_path, paralogs_path,
+                                      keep_genes = NULL, rows_per_read = 1000000L) {
   read_rel <- function(path, label) {
-    df <- read.delim(path, stringsAsFactors = FALSE)
+    con <- file(path, "r")
+    on.exit(close(con))
+    header <- make.names(strsplit(readLines(con, n = 1L), "\t", fixed = TRUE)[[1]], unique = TRUE)
+    kept <- list()
+    repeat {
+      df <- tryCatch(
+        read.delim(con, header = FALSE, col.names = header, nrows = rows_per_read,
+                   colClasses = "character"),
+        error = function(e) if (grepl("no lines available", conditionMessage(e))) NULL else stop(e))
+      if (is.null(df) || nrow(df) == 0) break
+      df <- df[, c("gene1", "gene2"), drop = FALSE]
+      if (!is.null(keep_genes)) {
+        df <- df[df$gene1 %in% keep_genes | df$gene2 %in% keep_genes, , drop = FALSE]
+      }
+      kept[[length(kept) + 1L]] <- df
+    }
+    df <- do.call(rbind, c(list(data.frame(gene1 = character(0), gene2 = character(0))), kept))
     if (nrow(df) == 0) return(data.frame(key = character(0), relationship = character(0)))
     data.frame(
       key = c(paste(df$gene1, df$gene2, sep = "|||"),
@@ -189,17 +209,18 @@ calc_ref_dists <-
            per_prot_dist_res$reference) |>
       gsub(pattern = "\\|.*", replacement = "")
 
-    # Get pairwise phylogenetic distances among proteins
-    phyl_dists <-
-      apply(per_prot_dist_res[, 1:2], 1, function(x) {
-        obs <- x[1]
-        ref <- x[2]
-        prot_phylo_dists[obs, ref]
-      })
+    # Get pairwise phylogenetic distances among proteins, looking up all
+    # pairs at once by row and column position
+    phylo_index <- cbind(match(per_prot_dist_res$observation, rownames(prot_phylo_dists)),
+                         match(per_prot_dist_res$reference, colnames(prot_phylo_dists)))
+    if (anyNA(phylo_index)) stop("Protein missing from the phylogenetic distance matrix", call. = FALSE)
+    phyl_dists <- prot_phylo_dists[phylo_index]
 
-    # Look up evolutionary relationship for each protein pair
+    # Look up evolutionary relationship for each protein pair. Only pairs
+    # with a reference protein can match, so only those rows are kept.
     if (!is.null(orthologs_path) && !is.null(paralogs_path)) {
-      rel_lookup <- build_relationship_lookup(orthologs_path, paralogs_path)
+      rel_lookup <- build_relationship_lookup(orthologs_path, paralogs_path,
+                                              keep_genes = unique(per_prot_dist_res$reference))
       pair_keys <- paste(per_prot_dist_res$observation, per_prot_dist_res$reference, sep = "|||")
       relationship <- rel_lookup$relationship[match(pair_keys, rel_lookup$key)]
       relationship[is.na(relationship)] <- "unknown"
