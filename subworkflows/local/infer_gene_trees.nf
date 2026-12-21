@@ -14,8 +14,16 @@ if (!(params.aligner in ['auto','adaptive','nt-magus-emma'])) {
 // Primary aligners and FAMSA fallback for size-based and EMMA routes.
 if (params.aligner in ['auto','adaptive','nt-magus-emma']) {
     include { PROTEIN_PROPERTIES as BACKFILL_PROTEIN_PROPERTIES } from '../../modules/local/protein_properties'
-    include { ALIGN_FAMILY as MAFFT_TIER1 } from '../../modules/local/align_family'
-    include { ALIGN_FAMILY as NT_MAGUS_EMMA } from '../../modules/local/align_family'
+    // --immediate_fallback swaps in a reporting copy under the same names, so settings that select
+    // MAFFT_TIER1 or NT_MAGUS_EMMA still apply. Without it the processes are unchanged, so runs
+    // started on an earlier version resume.
+    if (params.containsKey('immediate_fallback') && params.immediate_fallback) {
+        include { ALIGN_FAMILY_REPORTING as MAFFT_TIER1 } from '../../modules/local/align_family'
+        include { ALIGN_FAMILY_REPORTING as NT_MAGUS_EMMA } from '../../modules/local/align_family'
+    } else {
+        include { ALIGN_FAMILY as MAFFT_TIER1 } from '../../modules/local/align_family'
+        include { ALIGN_FAMILY as NT_MAGUS_EMMA } from '../../modules/local/align_family'
+    }
     include { ALIGN_FAMILY as FAMSA_TIER3 } from '../../modules/local/align_family'
     include { ALIGN_FAMILY as FAMSA_FALLBACK } from '../../modules/local/align_family'
 }
@@ -181,7 +189,8 @@ workflow INFER_GENE_TREES {
 
         // With --immediate_fallback, a primary aligner's last attempt reports its failure
         // as an output, and the family goes to FAMSA at once.
-        reported_failures = MAFFT_TIER1.out.primary_failed.mix(NT_MAGUS_EMMA.out.primary_failed)
+        def reporting = params.containsKey('immediate_fallback') && params.immediate_fallback
+        reported_failures = reporting ? MAFFT_TIER1.out.primary_failed.mix(NT_MAGUS_EMMA.out.primary_failed) : Channel.empty()
         reported_inputs = reported_failures.map { meta, event -> [meta.og] }
             .join(routed_alignments.tier1.mix(routed_alignments.tier2)
                 .map { meta, fasta, family_map -> [meta.og, meta, fasta, family_map] })
@@ -190,7 +199,8 @@ workflow INFER_GENE_TREES {
         // A primary aligner that exhausts its retry without reporting emits nothing. Its
         // family is found once every family of its tier has finished, then sent to FAMSA.
         // Postprocessing failures stop the run.
-        tier1_produced = MAFFT_TIER1.out.msas.mix(MAFFT_TIER1.out.primary_failed).map { meta, out -> [meta.og, true] }
+        tier1_produced = MAFFT_TIER1.out.msas.mix(reporting ? MAFFT_TIER1.out.primary_failed : Channel.empty())
+            .map { meta, out -> [meta.og, true] }
         newly_failed_tier1 = routed_alignments.tier1
             .map { meta, fasta, family_map -> [meta.og, true] }
             .join(tier1_produced, remainder: true)
@@ -199,7 +209,8 @@ workflow INFER_GENE_TREES {
             .join(routed_alignments.tier1.map { meta, fasta, family_map -> [meta.og, meta, fasta, family_map] })
             .map { og, meta, fasta, family_map -> [meta, fasta, family_map] }
 
-        tier2_produced = NT_MAGUS_EMMA.out.msas.mix(NT_MAGUS_EMMA.out.primary_failed).map { meta, out -> [meta.og, true] }
+        tier2_produced = NT_MAGUS_EMMA.out.msas.mix(reporting ? NT_MAGUS_EMMA.out.primary_failed : Channel.empty())
+            .map { meta, out -> [meta.og, true] }
         newly_failed_tier2 = routed_alignments.tier2
             .map { meta, fasta, family_map -> [meta.og, true] }
             .join(tier2_produced, remainder: true)
