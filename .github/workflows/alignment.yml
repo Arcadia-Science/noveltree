@@ -4,6 +4,7 @@ on:
     paths:
       - 'docker/family_*/**'
       - 'bin/align_family.sh'
+      - 'bin/align_family_reporting.sh'
       - 'modules/local/align_family.nf'
       - 'docker/nt_magus_emma/**'
       - 'docker/reconciliation_products/**'

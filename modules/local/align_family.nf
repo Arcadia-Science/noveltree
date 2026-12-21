@@ -108,12 +108,12 @@ process ALIGN_FAMILY_REPORTING {
     def args = method == 'famsa' ? (task.ext.args ?: '') : ''
     // The last attempt of a primary aligner reports a failure as an output instead of failing.
     def report = method != 'famsa' && task.attempt > (task.maxRetries ?: 0)
-    def reportSetup = report ? "export PRIMARY_FAILURE_REPORT=1 PRIMARY_FAILURE_ATTEMPT=${task.attempt} PRIMARY_FAILURE_ALIGNER='${method == 'emma' ? 'NT-MAGUS-EMMA' : 'MAFFT'}'\n    " : ''
+    def launcher = report ? "align_family_reporting.sh '${method == 'emma' ? 'NT-MAGUS-EMMA' : 'MAFFT'}' ${task.attempt} " : ''
     // A reported failure leaves ALIGNMENT_DIMENSIONS empty. The script must still reach its end,
     // where Nextflow records environment outputs in .command.env.
     def reportCheck = report ? "[[ -e alignments/fallback_events/${meta.og}.tsv ]] || " : ''
     """
-    ${reportSetup}align_family.sh '${method}' '${meta.og}' '${fasta}' '${mapping}' ${task.cpus} \\
+    ${launcher}align_family.sh '${method}' '${meta.og}' '${fasta}' '${mapping}' ${task.cpus} \\
         '${params.msa_trimmer}' ${params.min_ungapped_length} ${params.min_num_seq_per_og} ${params.min_num_spp_per_og} ${params.zoogle ?: false} ${args}
     ${reportCheck}read -r ALIGNMENT_DIMENSIONS < alignment_dimensions.tsv
     export ALIGNMENT_DIMENSIONS

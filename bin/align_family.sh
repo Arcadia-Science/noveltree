@@ -15,21 +15,6 @@ postprocess_failure() {
     exit 65
 }
 alignment="${prefix}_${method}.fa"
-report_primary_failure() {
-    # Last attempt with PRIMARY_FAILURE_REPORT set: record why the primary aligner failed and
-    # finish without an alignment, so the family can go to FAMSA without waiting for others.
-    local status=$1
-    if (( status == 65 || status == 75 )); then exit "$status"; fi
-    cd "$work"
-    rm -rf alignments
-    mkdir -p alignments/fallback_events
-    printf '%s\t%s\tfailed after %s attempt(s), exit %s' "$family" "$PRIMARY_FAILURE_ALIGNER" \
-        "$PRIMARY_FAILURE_ATTEMPT" "$status" > "alignments/fallback_events/${family}.tsv"
-    exit 0
-}
-if [[ -n ${PRIMARY_FAILURE_REPORT:-} && $method != famsa ]]; then
-    trap 'report_primary_failure $?' ERR
-fi
 case "$method" in
     # One thread: MAFFT's multithreaded iterative refinement depends on thread timing,
     # so the same family gives different alignments from run to run under load.
