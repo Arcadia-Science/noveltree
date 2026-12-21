@@ -1,5 +1,6 @@
 name: Results check
 # Runs the tiny test on the pull request's base and head and compares every output.
+# A second job checks that a run started on the base resumes on the head's code.
 # The core variant must match exactly. The Zoogle variant may differ only in
 # permutation p-values, within sampling error, because Zoogle's permutation tests
 # are not seeded yet.
@@ -23,6 +24,63 @@ concurrency:
   group: results-check-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 jobs:
+  resume:
+    # With every new setting off, a run started on the base must resume on the head's code
+    # without running any task again. A few tasks may always run on resume, so the base first
+    # resumes itself as a control; the check fails on any task that runs again only on the head.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      NXF_VER: '25.10.4'
+      NXF_ANSI_LOG: 'false'
+      BASE_SHA: ${{ github.event.pull_request.base.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          path: head
+      - uses: nf-core/setup-nextflow@v2
+        with:
+          version: '25.10.4'
+      - name: Run the base, resume it, then resume it with the head's code
+        run: |
+          head_sha=$(git -C head rev-parse HEAD)
+          # One launch folder for all three runs, so file paths and the Nextflow cache are shared.
+          git -C head worktree add --detach "$GITHUB_WORKSPACE/run" "$BASE_SHA"
+          echo "docker.runOptions = '-u \$(id -u):\$(id -g)'" > "$GITHUB_WORKSPACE/ci.config"
+          launch() {  # $1 names the logs; further arguments go to Nextflow
+            local name=$1; shift
+            ( cd "$GITHUB_WORKSPACE/run" && nextflow -log "$GITHUB_WORKSPACE/$name.nextflow.log" run . \
+                -profile test,docker -c "$GITHUB_WORKSPACE/ci.config" "$@" \
+                --outdir "$GITHUB_WORKSPACE/results" -work-dir "$GITHUB_WORKSPACE/work" ) > "$name.out" 2>&1 \
+              || { tail -n 40 "$name.out"; echo "::error::The $name run failed."; exit 1; }
+          }
+          launch base
+          launch control -resume
+          git -C run checkout -q --detach "$head_sha"
+          launch head -resume
+          ran() { sed -n 's/.*Submitted process > //p' "$1.out" | sort; }
+          ran control > control.ran
+          ran head > head.ran
+          comm -13 control.ran head.ran > extra.ran
+          {
+            echo "## Resume"
+            echo "Tasks run again: $(wc -l < control.ran) when the base resumes itself, $(wc -l < head.ran) on the head's code."
+            if [[ -s extra.ran ]]; then
+              echo "These tasks ran again only on the head's code, so its default settings do not resume a base run:"
+              echo '```'; cat extra.ran; echo '```'
+            fi
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          [[ ! -s extra.ran ]]
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: resume-check
+          if-no-files-found: ignore
+          path: |
+            *.out
+            *.ran
+            *.nextflow.log
   tiny:
     runs-on: ubuntu-24.04
     timeout-minutes: 150
