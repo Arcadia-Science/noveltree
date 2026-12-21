@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# Stand-in for mpiexec: runs the command after the MPI options.
+set -euo pipefail
+while [[ $1 != generax ]]; do shift; done
+exec "$@"

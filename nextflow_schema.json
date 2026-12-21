@@ -80,6 +80,12 @@
                     "minimum": 1,
                     "description": "Numeric orthogroup IDs per uncompressed SpeciesRax tree/mapping input shard."
                 },
+                "species_tree_fast": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Shorten the species-tree step with the same tree: ASTRAL reserves CPUs by input size but runs the same number of threads, preparation and rooting share one job, and on S3 each family's file versions are looked up as soon as it finishes.",
+                    "fa_icon": "fas fa-forward"
+                },
                 "speciesrax_min_species_occupancy": {
                     "type": "number",
                     "default": 0.50,

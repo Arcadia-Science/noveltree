@@ -94,6 +94,12 @@ jobs:
           - variant: zoogle
             profile: test,zoogle,docker
             compare: --mode noise --permutations 1000
+          # The head shortens the species-tree step; the tree and everything after it must match the base exactly.
+          - variant: species-tree-fast
+            profile: test,docker
+            head_args: --species_tree_fast
+            base_cache: core
+            compare: --mode exact
           # The head scores Zoogle families in bundles of 8; results must match the base's one job per family.
           - variant: zoogle-bundled
             profile: test,zoogle,docker
