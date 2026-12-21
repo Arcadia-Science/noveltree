@@ -2,6 +2,7 @@ import csv
 import gzip
 import random
 import shutil
+import subprocess
 import tarfile
 
 import pytest
@@ -296,3 +297,72 @@ def test_grouped_searches_match_one_job_per_pair(tmp_path):
     assert "--db diamondDBSpecies1.dmnd" in (jobs[0] / ".command.sh").read_text()
     assert hits(bundle_members(results)) == expected
     assert not checkpoint.exists()
+
+
+def write_related_proteomes(directory, species, seed=31):
+    """Distinct proteomes per species, each a mutated copy of shared ancestors, so searches find hits."""
+    rng = random.Random(seed)
+    ancestors = ["".join(rng.choices("ACDEFGHIKLMNPQRSTVWY", k=150)) for _ in range(4)]
+    directory.mkdir()
+    for name in species:
+        rng_species = random.Random(f"{seed}-{name}")
+        proteins = ["".join(a if rng_species.random() > 0.08 else rng_species.choice("ACDEFGHIKLMNPQRSTVWY")
+                            for a in ancestor) for ancestor in ancestors]
+        (directory / f"{name}.fa").write_text("".join(f">{name}_{i}\n{seq}\n" for i, seq in enumerate(proteins)))
+        (directory / f"{name}.protein_map.tsv").write_text(
+            "species\tcanonical_protein_id\n" + "".join(f"{name}\t{name}_{i}\n" for i in range(4)))
+    (directory / "samples.csv").write_text("species\n" + "\n".join(species) + "\n")
+
+
+def searched_pairs(work):
+    return sum((job / ".command.sh").read_text().count("--db ") for job in search_jobs(work))
+
+
+@CONTAINER_TESTS
+def test_search_cache_reuses_pairs_after_species_are_renumbered(tmp_path):
+    three, four = tmp_path / "three_species", tmp_path / "four_species"
+    write_related_proteomes(three, ["Alpha", "Beta", "Gamma"])
+    # Aardvark sorts first, so every species from the first run gets a new number.
+    write_related_proteomes(four, ["Aardvark", "Alpha", "Beta", "Gamma"])
+    cache = tmp_path / "search_cache"
+    config = ["-c", str(INTEGRATION / "orthogroups.config")]
+    runs = {}
+    for name, inputs, extra in [("first", three, ["--diamond_search_cache", str(cache)]),
+                                ("added", four, ["--diamond_search_cache", str(cache)]),
+                                ("again", four, ["--diamond_search_cache", str(cache)]),
+                                ("fresh", four, [])]:
+        launch = tmp_path / name
+        launch.mkdir()
+        invoke(launch, "orthogroups.nf", launch / "results", [*config, "--inputs", str(inputs), *extra])
+        runs[name] = launch
+    assert searched_pairs(runs["first"] / "work") == 9
+    assert len(list(cache.glob("v1/*/*.txt.gz"))) == 9
+    # Only the 7 pairs with the new species are searched; the other 9 come from the cache.
+    assert searched_pairs(runs["added"] / "work") == 7
+    assert len(list(cache.glob("v1/*/*.txt.gz"))) == 16
+    assert searched_pairs(runs["again"] / "work") == 0
+    assert searched_pairs(runs["fresh"] / "work") == 16
+    expected = hits(bundle_members(runs["fresh"] / "results"))
+    assert len(expected) == 16 and any(expected.values())
+    for name in ("added", "again"):
+        assert hits(bundle_members(runs[name] / "results")) == expected
+        table, = (runs[name] / "results/orthofinder").rglob("Orthogroups.tsv")
+        reference, = (runs["fresh"] / "results/orthofinder").rglob("Orthogroups.tsv")
+        assert table.read_text() == reference.read_text()
+
+
+@CONTAINER_TESTS
+def test_diamond_hits_do_not_depend_on_thread_count(tmp_path):
+    """Cache keys leave out the thread count, which changes with retries; check that is safe."""
+    inputs = tmp_path / "inputs"
+    write_related_proteomes(inputs, ["Alpha", "Beta"])
+    image = "quay.io/biocontainers/diamond:2.0.15--hb97b32f_0"
+    def diamond(*args):
+        subprocess.run(["docker", "run", "--rm", "--platform", "linux/amd64", "-v", f"{inputs}:/data", "-w", "/data",
+                        image, "diamond", *args], check=True, capture_output=True)
+    diamond("makedb", "--in", "Beta.fa", "--db", "Beta")
+    for threads in ("1", "4"):
+        diamond("blastp", "--query", "Alpha.fa", "--db", "Beta", "--out", f"hits{threads}.txt", "--outfmt", "6",
+                "--threads", threads, "--ultra-sensitive")
+    assert (inputs / "hits1.txt").read_text() == (inputs / "hits4.txt").read_text()
+    assert (inputs / "hits1.txt").read_text().strip()
