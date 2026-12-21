@@ -164,6 +164,9 @@ jobs:
           run_one head &
           wait
           echo "base exit: $(cat base.exit 2>/dev/null || echo cached)  head exit: $(cat head.exit)"
+          # Zoogle's phylogenetic correction has failed on some runners with identical inputs.
+          # Record the CPU so failures can be matched to it.
+          echo "Runner CPU: $(lscpu | sed -n 's/^Model name:[[:space:]]*//p')" | tee runner_cpu.txt
           tail -n 30 head.out
           if [[ -f base.exit && $(cat base.exit) != 0 ]]; then
             tail -n 30 base.out
@@ -204,6 +207,7 @@ jobs:
             check.md
             check.json
             cost.md
+            runner_cpu.txt
             base.out
             head.out
             base.nextflow.log
