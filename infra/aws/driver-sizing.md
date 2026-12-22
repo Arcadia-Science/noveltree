@@ -13,9 +13,10 @@ describes the optional one in `driver.tf`.
   job started by hand on the head node, not the Nextflow driver.
 - An 8-vCPU, 32-GiB On-Demand driver (m6i.2xlarge) costs $10.75 a day against
   $64.51 for the m5.12xlarge: $53.76 a day less, about $1,630 a month.
-- Memory use is not known yet. The head node does not publish memory metrics.
-  The driver's own peak memory from the six-species runs goes in the section
-  below before anyone switches.
+- The head node does not publish memory metrics, so the driver's own memory
+  was measured during the six-species benchmark (section below): 2.5 to 3 GiB
+  most of the time, 5.1 GiB at the busiest point, and well under one core on
+  average. An 8-vCPU, 32-GiB driver has room for that.
 
 ## CPU on the head node, last 30 days
 
@@ -111,16 +112,32 @@ its template, role and profile. The head node is untouched throughout.
   they run slower; nothing fails. Work like the 2026-12-08 block (40 vCPU for
   17 hours) does not belong on the driver and should go to Batch or to a
   temporary instance.
-- If the driver's peak memory in the six-species runs, scaled to the largest
-  planned run, is above about 24 GiB, use a 64-GiB size (m6i.4xlarge or
-  r6i.2xlarge) instead.
+- The six-species run peaked at 5.1 GiB with 38,658 tasks. The driver keeps
+  state per task, so a 200-species run needs more; how much has not been
+  measured. If a larger run comes close to the 24-GiB heap, use a 64-GiB size
+  (m6i.4xlarge or r6i.2xlarge) instead.
 
 ## Driver use during the six-species benchmark
 
-> **Placeholder.** To be filled in with the Nextflow driver's own peak RSS and
-> CPU, measured during two live six-species runs on the head node.
+Sampled every 30 seconds with `ps` during the six-species runs of 2026-12-21
+(commit 953d6f4). The drivers ran on a laptop (Apple M4 Max, 64 GiB), not on
+the head node, so these are the driver's own needs, not the head node's. Memory
+does not depend on the host. CPU is in percent of one core (100% is one core
+busy) and would be somewhat higher on an m6i's slower cores. There are no
+samples while the laptop slept.
 
 | Run | Wall time | Driver peak RSS | Driver CPU, mean | Driver CPU, peak | Tasks |
 | --- | --- | --- | --- | --- | --- |
-| six-species run 1 | | | | | |
-| six-species run 2 | | | | | |
+| six-species run 1 | 45 min, stopped by a worker credential failure | 2.53 GiB | 7% | 88% | 1,043 finished |
+| six-species run 1, resumed | 6 h 51 min, stopped when the laptop slept | 3.04 GiB | 9% | 109% | 21,434 finished, 1,012 cached |
+| six-species run 2 | 6 h 58 min to the last task, then hours copying results | 5.09 GiB (median 2.49 GiB while tasks ran) | 8% while tasks ran, 2% while copying | 236% | 38,658 |
+
+- Java's default heap on the laptop was 16 GiB, a quarter of its memory, so the
+  5.09-GiB peak shows what the driver used with room to spare, not a floor.
+  The smaller driver sets `-Xmx24g`.
+- The peak came during dating and Zoogle, with about 7,700 tasks queued or
+  running at once.
+- After the last task, run 2's driver spent hours copying results into place
+  at about 400 files a minute from the laptop (change 13, #148, has the
+  numbers). That work is network-bound, not CPU-bound: 2% CPU on average. A
+  driver in us-west-1 should do it much faster.
