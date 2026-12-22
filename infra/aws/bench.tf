@@ -9,8 +9,26 @@ resource "aws_launch_template" "bench" {
   name        = "noveltree-bench-worker"
   description = "NovelTree benchmark workers: cost tags on instances and disks."
 
-  # Batch sets the AMI, instance type, key pair and security groups. This
-  # template only adds tags to what Batch launches.
+  # Batch sets the AMI, instance type, key pair and security groups. At the
+  # defaults this template only adds tags. worker_disks.tf can add a root
+  # disk size and first-boot user data.
+  user_data = local.mime["bench"]
+
+  dynamic "block_device_mappings" {
+    for_each = local.bench_set_root_size ? [var.bench_root_volume_gib] : []
+    content {
+      device_name = "/dev/xvda"
+      ebs {
+        volume_type           = "gp3"
+        volume_size           = block_device_mappings.value
+        iops                  = 3000
+        throughput            = 125
+        encrypted             = false
+        delete_on_termination = true
+      }
+    }
+  }
+
   tag_specifications {
     resource_type = "instance"
     tags          = local.bench_tags
@@ -22,6 +40,13 @@ resource "aws_launch_template" "bench" {
   }
 
   tags = local.bench_tags
+
+  lifecycle {
+    precondition {
+      condition     = var.bench_root_volume_gib >= local.bench_ami_root_gib
+      error_message = "bench_root_volume_gib is smaller than the AMI's root snapshot (${local.bench_ami_root_gib} GiB). Use bench_worker_ami = \"ecs_al2023\" for a smaller disk."
+    }
+  }
 }
 
 resource "aws_batch_compute_environment" "bench" {
@@ -47,7 +72,7 @@ resource "aws_batch_compute_environment" "bench" {
 
     ec2_configuration {
       image_type        = "ECS_AL2023"
-      image_id_override = var.worker_ami_id
+      image_id_override = local.bench_ami_id
     }
 
     launch_template {

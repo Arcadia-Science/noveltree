@@ -114,3 +114,40 @@ variable "nextflow_version" {
   type        = string
   default     = "25.10.4"
 }
+
+# ---- Worker disks (benchmark compute environments only) ----
+
+variable "bench_worker_ami" {
+  description = "Benchmark worker AMI: \"weeping_willow\" (today; 1,000-GiB root baked in) or \"ecs_al2023\" (stock ECS AMI, 30-GiB root, AWS CLI installed at first boot)."
+  type        = string
+  default     = "weeping_willow"
+
+  validation {
+    condition     = contains(["weeping_willow", "ecs_al2023"], var.bench_worker_ami)
+    error_message = "bench_worker_ami must be \"weeping_willow\" or \"ecs_al2023\"."
+  }
+}
+
+variable "bench_root_volume_gib" {
+  description = "Root disk of benchmark workers, which holds Docker images and task scratch. 1000 is today's size. Smaller sizes need bench_worker_ami = \"ecs_al2023\"."
+  type        = number
+  default     = 1000
+}
+
+variable "stock_ecs_ami_id" {
+  description = "Stock ECS-optimized Amazon Linux 2023 AMI, pinned (al2023-ami-ecs-hvm-2023.0.20261216, 30-GiB root)."
+  type        = string
+  default     = "ami-0086edab543cf971e"
+}
+
+variable "bench_nvme_enabled" {
+  description = "Create a second benchmark compute environment and queue whose workers keep Docker and task scratch on instance-store NVMe."
+  type        = bool
+  default     = false
+}
+
+variable "bench_nvme_max_vcpus" {
+  description = "Ceiling for the NVMe benchmark compute environment."
+  type        = number
+  default     = 710
+}
