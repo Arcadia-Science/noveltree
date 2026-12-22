@@ -1,0 +1,409 @@
+#!/usr/bin/env python3
+"""Launch, watch, recover and cancel NovelTree runs whose Nextflow driver runs
+as an AWS Batch job.
+
+    noveltree-run launch  --run-id ID --revision REV --params-file FILE
+    noveltree-run status  --run-id ID
+    noveltree-run recover --run-id ID
+    noveltree-run cancel  --run-id ID
+
+Each run lives under s3://<bucket>/runs/<run-id>/ in four folders: work,
+results, cache (Nextflow's resume cache) and record (what was launched, and
+each driver's log and exit code). The run ID is also the RunId tag that the
+pipeline puts on every task job (conf/arcadia.config resourceLabels).
+
+Needs Python 3.9+ and the AWS CLI v2. Uses no other packages.
+"""
+
+import argparse
+import datetime as dt
+import getpass
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+ACTIVE = ("SUBMITTED", "PENDING", "RUNNABLE", "STARTING", "RUNNING")
+TERMINAL = ("SUCCEEDED", "FAILED")
+RUN_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,99}$")
+SESSION_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+
+DEFAULTS = {
+    "bucket": os.environ.get("NOVELTREE_BUCKET", "arcadia-noveltree"),
+    "region": os.environ.get("NOVELTREE_REGION", "us-west-1"),
+    "queue": os.environ.get("NOVELTREE_DRIVER_QUEUE", "noveltree_weeping_willow_ondemand"),
+    "job_definition": os.environ.get("NOVELTREE_DRIVER_JOB_DEFINITION", "noveltree-driver"),
+    "pipeline": "Arcadia-Science/noveltree",
+    "profile": "arcadia",
+}
+
+# Without a Batch record of any driver, a run is treated as stopped only
+# once its launch is this old, so a job that was just submitted (and is not
+# listed yet) is never mistaken for a dead one.
+UNLISTED_GRACE = dt.timedelta(minutes=10)
+
+
+class Refused(Exception):
+    """The command would break a safety rule; nothing was changed."""
+
+
+# ---------------------------------------------------------------- AWS calls
+
+
+class AwsCli:
+    """The few AWS calls this tool makes, through the AWS CLI."""
+
+    def __init__(self, region, bucket, run=subprocess.run):
+        self.region = region
+        self.bucket = bucket
+        self._run = run
+
+    def _call(self, *args, input_json=None, check=True):
+        cmd = ["aws", "--region", self.region, "--output", "json", *args]
+        if input_json is not None:
+            cmd += ["--cli-input-json", json.dumps(input_json)]
+        proc = self._run(cmd, capture_output=True, text=True)
+        if check and proc.returncode != 0:
+            raise RuntimeError(f"{' '.join(cmd[:5])} failed: {proc.stderr.strip()}")
+        return proc
+
+    def _json(self, *args, **kw):
+        out = self._call(*args, **kw).stdout.strip()
+        return json.loads(out) if out else {}
+
+    # Batch
+    def list_jobs_by_name(self, queue, name):
+        """Every job with this exact name on the queue, in any state."""
+        data = self._json("batch", "list-jobs", "--job-queue", queue,
+                          "--filters", f"name=JOB_NAME,values={name}")
+        return [j for j in data.get("jobSummaryList", []) if j.get("jobName") == name]
+
+    def submit_job(self, name, queue, definition, environment, tags):
+        return self._json("batch", "submit-job", input_json={
+            "jobName": name,
+            "jobQueue": queue,
+            "jobDefinition": definition,
+            "containerOverrides": {"environment": [{"name": k, "value": v} for k, v in environment.items()]},
+            "tags": tags,
+            "propagateTags": True,
+        })["jobId"]
+
+    def describe_jobs(self, job_ids):
+        jobs = []
+        for i in range(0, len(job_ids), 100):
+            jobs += self._json("batch", "describe-jobs", "--jobs", *job_ids[i:i + 100]).get("jobs", [])
+        return jobs
+
+    def terminate_job(self, job_id, reason):
+        self._call("batch", "terminate-job", "--job-id", job_id, "--reason", reason)
+
+    def jobs_tagged(self, key, value):
+        """[(job_id, tags)] for every Batch job carrying tag key=value."""
+        data = self._json("resourcegroupstaggingapi", "get-resources",
+                          "--resource-type-filters", "batch:job",
+                          "--tag-filters", f"Key={key},Values={value}")
+        out = []
+        for r in data.get("ResourceTagMappingList", []):
+            tags = {t["Key"]: t["Value"] for t in r.get("Tags", [])}
+            out.append((r["ResourceARN"].rsplit("/", 1)[-1], tags))
+        return out
+
+    # S3
+    def get(self, key):
+        with tempfile.TemporaryDirectory() as d:
+            dest = Path(d) / "obj"
+            proc = self._call("s3api", "get-object", "--bucket", self.bucket, "--key", key, str(dest), check=False)
+            if proc.returncode != 0:
+                if "NoSuchKey" in proc.stderr or "Not Found" in proc.stderr:
+                    return None
+                raise RuntimeError(f"s3 get {key} failed: {proc.stderr.strip()}")
+            return dest.read_bytes()
+
+    def put(self, key, body, if_absent=False):
+        """Write an object. With if_absent, return False if it already exists."""
+        with tempfile.NamedTemporaryFile() as f:
+            f.write(body)
+            f.flush()
+            args = ["s3api", "put-object", "--bucket", self.bucket, "--key", key, "--body", f.name]
+            if if_absent:
+                args += ["--if-none-match", "*"]
+            proc = self._call(*args, check=False)
+        if proc.returncode == 0:
+            return True
+        if if_absent and ("PreconditionFailed" in proc.stderr or "ConditionalRequestConflict" in proc.stderr):
+            return False
+        raise RuntimeError(f"s3 put {key} failed: {proc.stderr.strip()}")
+
+    def list_names(self, prefix):
+        """Immediate children of a prefix (one level, never recursive)."""
+        data = self._json("s3api", "list-objects-v2", "--bucket", self.bucket,
+                          "--prefix", prefix, "--delimiter", "/")
+        names = [p["Prefix"][len(prefix):].rstrip("/") for p in data.get("CommonPrefixes", [])]
+        names += [o["Key"][len(prefix):] for o in data.get("Contents", [])]
+        return [n for n in names if n]
+
+
+# ---------------------------------------------------------------- decisions
+
+
+def now():
+    return dt.datetime.now(dt.timezone.utc)
+
+
+class Runs:
+    def __init__(self, aws, bucket, out=print, clock=now, sleep=time.sleep):
+        self.aws = aws
+        self.bucket = bucket
+        self.out = out
+        self.clock = clock
+        self.sleep = sleep
+
+    # paths and records
+    @staticmethod
+    def check_run_id(run_id):
+        if not RUN_ID_RE.match(run_id):
+            raise Refused(f"run ID {run_id!r} must be 1-100 letters, digits, '-' or '_', starting with a letter or digit")
+
+    def key(self, run_id, *parts):
+        return "/".join(["runs", run_id, *parts])
+
+    def prefix(self, run_id):
+        return f"s3://{self.bucket}/runs/{run_id}"
+
+    @staticmethod
+    def driver_name(run_id):
+        return f"nt-driver-{run_id}"
+
+    def launch_record(self, run_id):
+        body = self.aws.get(self.key(run_id, "record", "launch.json"))
+        if body is None:
+            raise Refused(f"no run {run_id}: {self.prefix(run_id)}/record/launch.json does not exist")
+        return json.loads(body)
+
+    def drivers(self, run_id, queue):
+        """Driver jobs for the run, oldest first."""
+        jobs = self.aws.list_jobs_by_name(queue, self.driver_name(run_id))
+        return sorted(jobs, key=lambda j: j.get("createdAt", 0))
+
+    def submit_driver(self, run_id, rec, mode, session_id=""):
+        env = {
+            "RUN_ID": run_id,
+            "RUN_PREFIX": self.prefix(run_id),
+            "REVISION": rec["revision"],
+            "MODE": mode,
+            "SESSION_ID": session_id,
+            "PIPELINE": rec["pipeline"],
+            "PROFILE": rec["profile"],
+        }
+        tags = {"RunId": run_id, "Project": "noveltree", "Pipeline": "noveltree", "Role": "driver"}
+        return self.aws.submit_job(self.driver_name(run_id), rec["queue"], rec["job_definition"], env, tags)
+
+    # commands
+    def launch(self, run_id, revision, params_file, queue, job_definition, pipeline, profile):
+        self.check_run_id(run_id)
+        params = Path(params_file).read_bytes()
+        active = [j for j in self.drivers(run_id, queue) if j["status"] in ACTIVE]
+        if active:
+            j = active[-1]
+            raise Refused(f"run {run_id} already has driver {j['jobId']} in {j['status']}; nothing started")
+        rec = {
+            "run_id": run_id,
+            "revision": revision,
+            "pipeline": pipeline,
+            "profile": profile,
+            "queue": queue,
+            "job_definition": job_definition,
+            "params_sha256": hashlib.sha256(params).hexdigest(),
+            "launched_by": getpass.getuser(),
+            "launched_at": self.clock().isoformat(timespec="seconds"),
+        }
+        # Claim the run ID. Only one launch can ever create this object, so
+        # two clicks at the same moment still give one run.
+        if not self.aws.put(self.key(run_id, "record", "launch.json"),
+                            json.dumps(rec, indent=2).encode(), if_absent=True):
+            raise Refused(f"run {run_id} was already launched; use 'status', or 'recover' if its driver stopped")
+        try:
+            self.aws.put(self.key(run_id, "record", "params.yaml"), params)
+            job_id = self.submit_driver(run_id, rec, "launch")
+        except RuntimeError:
+            self.out(f"the run ID is claimed but no driver started; after "
+                     f"{int(UNLISTED_GRACE.total_seconds() // 60)} minutes use 'recover' to start one")
+            raise
+        self.out(f"launched {run_id}: driver job {job_id} on {queue}")
+        self.out(f"run folder: {self.prefix(run_id)}/")
+        return job_id
+
+    def task_states(self, run_id):
+        """Count the run's task jobs (not drivers) by state."""
+        ids = [jid for jid, tags in self.aws.jobs_tagged("RunId", run_id) if tags.get("Role") != "driver"]
+        counts = {}
+        for j in self.aws.describe_jobs(ids):
+            counts[j["status"]] = counts.get(j["status"], 0) + 1
+        return counts
+
+    def status(self, run_id):
+        self.check_run_id(run_id)
+        rec = self.launch_record(run_id)
+        drivers = self.drivers(run_id, rec["queue"])
+        tasks = self.task_states(run_id)
+        latest = drivers[-1] if drivers else None
+        result = {
+            "run_id": run_id,
+            "driver": {"job_id": latest["jobId"], "status": latest["status"]} if latest else None,
+            "driver_attempts": len(drivers),
+            "tasks": tasks,
+        }
+        if latest:
+            self.out(f"driver: {latest['jobId']} {latest['status']} (attempt {len(drivers)})")
+        else:
+            self.out("driver: no job on record in Batch")
+        order = list(ACTIVE) + list(TERMINAL)
+        line = ", ".join(f"{s} {tasks[s]}" for s in sorted(tasks, key=lambda s: order.index(s) if s in order else 99))
+        self.out(f"tasks: {line or 'none found'}")
+        return result
+
+    def confirm_stopped(self, run_id, rec, drivers):
+        """Raise Refused unless no driver for this run can still be running."""
+        active = [j for j in drivers if j["status"] in ACTIVE]
+        if active:
+            j = active[-1]
+            raise Refused(f"driver {j['jobId']} is {j['status']}; recover only after it has stopped "
+                          f"(wait, or 'cancel' to stop the whole run)")
+        if drivers:
+            return drivers[-1]
+        launched = dt.datetime.fromisoformat(rec["launched_at"])
+        if self.clock() - launched < UNLISTED_GRACE:
+            raise Refused("Batch lists no driver for this run yet and it was launched less than "
+                          f"{int(UNLISTED_GRACE.total_seconds() // 60)} minutes ago; try again later")
+        return None
+
+    def session_id(self, run_id, chosen=None):
+        sessions = [n for n in self.aws.list_names(self.key(run_id, "cache") + "/") if SESSION_RE.match(n)]
+        if chosen:
+            if chosen not in sessions:
+                raise Refused(f"session {chosen} is not in {self.prefix(run_id)}/cache/")
+            return chosen
+        if len(sessions) > 1:
+            raise Refused(f"several sessions in the cache ({', '.join(sessions)}); pass --session-id")
+        return sessions[0] if sessions else ""
+
+    def recover(self, run_id, session_id=None):
+        self.check_run_id(run_id)
+        rec = self.launch_record(run_id)
+        last = self.confirm_stopped(run_id, rec, self.drivers(run_id, rec["queue"]))
+        if last and last["status"] == "SUCCEEDED":
+            raise Refused(f"driver {last['jobId']} finished successfully; nothing to recover")
+        session = self.session_id(run_id, session_id)
+        # Claim the next attempt number, so two recovers at once start one driver.
+        n = 1 + sum(1 for name in self.aws.list_names(self.key(run_id, "record") + "/")
+                    if re.match(r"^recover-\d+\.json$", name))
+        claim = {"attempt": n, "after_driver": last["jobId"] if last else None,
+                 "session_id": session, "by": getpass.getuser(),
+                 "at": self.clock().isoformat(timespec="seconds")}
+        if not self.aws.put(self.key(run_id, "record", f"recover-{n}.json"),
+                            json.dumps(claim, indent=2).encode(), if_absent=True):
+            raise Refused("another recover for this run started at the same time; check 'status'")
+        job_id = self.submit_driver(run_id, rec, "recover", session)
+        how = f"-resume {session}" if session else "a fresh start (no resume cache yet)"
+        self.out(f"recovering {run_id}: driver job {job_id}, {how}")
+        return job_id
+
+    def cancel(self, run_id, wait_seconds=600, passes=3, pause=30):
+        self.check_run_id(run_id)
+        rec = self.launch_record(run_id)
+        reason = f"noveltree-run cancel {run_id}"
+        # 1. Stop the driver so it submits nothing new.
+        for j in self.drivers(run_id, rec["queue"]):
+            if j["status"] in ACTIVE:
+                self.aws.terminate_job(j["jobId"], reason)
+                self.out(f"terminated driver {j['jobId']} ({j['status']})")
+        deadline = self.clock() + dt.timedelta(seconds=wait_seconds)
+        while any(j["status"] in ACTIVE for j in self.drivers(run_id, rec["queue"])):
+            if self.clock() >= deadline:
+                raise Refused("driver still has not stopped; run 'cancel' again")
+            self.sleep(10)
+        # 2. Terminate every task job with this RunId. The tag index can lag,
+        # so repeat until a pass finds nothing left.
+        total = 0
+        for _ in range(passes):
+            ids = [jid for jid, tags in self.aws.jobs_tagged("RunId", run_id) if tags.get("Role") != "driver"]
+            live = [j for j in self.aws.describe_jobs(ids) if j["status"] in ACTIVE]
+            for j in live:
+                self.aws.terminate_job(j["jobId"], reason)
+            total += len(live)
+            if not live:
+                break
+            self.sleep(pause)
+        self.out(f"cancelled {run_id}: driver stopped, {total} task jobs terminated")
+        self.aws.put(self.key(run_id, "record", "cancel.json"), json.dumps({
+            "by": getpass.getuser(), "at": self.clock().isoformat(timespec="seconds"),
+            "task_jobs_terminated": total}).encode())
+        return total
+
+
+# ---------------------------------------------------------------- CLI
+
+
+def parser():
+    p = argparse.ArgumentParser(prog="noveltree-run", description=__doc__.split("\n\n")[0])
+    p.add_argument("--bucket", default=DEFAULTS["bucket"])
+    p.add_argument("--region", default=DEFAULTS["region"])
+    sub = p.add_subparsers(dest="command", required=True)
+
+    a = sub.add_parser("launch", help="start a new run")
+    a.add_argument("--run-id", required=True)
+    a.add_argument("--revision", required=True, help="pipeline branch, tag or commit")
+    a.add_argument("--params-file", required=True, help="local YAML or JSON pipeline parameters")
+    a.add_argument("--queue", default=DEFAULTS["queue"], help="Batch queue for the driver")
+    a.add_argument("--job-definition", default=DEFAULTS["job_definition"])
+    a.add_argument("--pipeline", default=DEFAULTS["pipeline"])
+    a.add_argument("--profile", default=DEFAULTS["profile"])
+
+    s = sub.add_parser("status", help="driver state and task counts")
+    s.add_argument("--run-id", required=True)
+    s.add_argument("--json", action="store_true")
+
+    r = sub.add_parser("recover", help="start a new driver with -resume after the old one stopped")
+    r.add_argument("--run-id", required=True)
+    r.add_argument("--session-id", help="only if the cache holds more than one session")
+
+    c = sub.add_parser("cancel", help="terminate the driver, then every task job of the run")
+    c.add_argument("--run-id", required=True)
+    c.add_argument("--yes", action="store_true", help="do not ask for confirmation")
+    return p
+
+
+def main(argv=None, aws=None):
+    args = parser().parse_args(argv)
+    aws = aws or AwsCli(args.region, args.bucket)
+    runs = Runs(aws, args.bucket)
+    try:
+        if args.command == "launch":
+            runs.launch(args.run_id, args.revision, args.params_file, args.queue,
+                        args.job_definition, args.pipeline, args.profile)
+        elif args.command == "status":
+            result = runs.status(args.run_id)
+            if args.json:
+                print(json.dumps(result, indent=2))
+        elif args.command == "recover":
+            runs.recover(args.run_id, args.session_id)
+        elif args.command == "cancel":
+            if not args.yes:
+                typed = input(f"Type the run ID to cancel every job of {args.run_id}: ")
+                if typed.strip() != args.run_id:
+                    print("not cancelled")
+                    return 1
+            runs.cancel(args.run_id)
+    except Refused as e:
+        print(f"refused: {e}", file=sys.stderr)
+        return 3
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

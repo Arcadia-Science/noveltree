@@ -20,6 +20,7 @@ Nothing here has been applied. Apply only after review, by a person.
 | `bench.tf` | Compute environment `noveltree_bench`, queue `noveltree_bench_queue`, launch template `noveltree-bench-worker`, Purpose cost allocation tag | New |
 | `driver.tf`, `driver_iam.tf` | Optional 8-vCPU driver, off by default. See `driver-sizing.md`. | New, switched off |
 | `worker_disks.tf`, `userdata/` | Smaller root disk and NVMe scratch for benchmark workers, off by default. See `worker-disks.md`. | New, switched off |
+| `launcher.tf` | Batch job definition and role for running the Nextflow driver as a Batch job, and an optional small driver queue, off by default. See `../launcher/README.md`. | New, switched off |
 
 ### Not described, and why
 
