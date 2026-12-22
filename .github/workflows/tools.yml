@@ -4,6 +4,7 @@ on:
     paths:
       - 'tools/compare-runs/**'
       - 'tools/cost-report/**'
+      - 'tools/storage-requests/**'
       - '.github/workflows/tools.yml'
 jobs:
   unit-tests:
